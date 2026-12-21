@@ -357,6 +357,18 @@ def test_finalize_of_a_skipped_shard_runs(tmp_path, jobs):
     assert (tmp_path / "finalized.txt").read_text() == "a\na\n"
 
 
+def test_shard_name_is_short():
+    # (its name is a row of the progress table, rendered at each update:
+    # the items of a subject made it megabytes long, issue #77)
+    items = [
+        {"rel": f"sub-01/{i}.json", "present": ["x"] * 1000}
+        for i in range(2000)
+    ]
+    shard = Shard(leaf, "01", items, id="roast/hosted/sub-01")
+    assert repr(shard).startswith("leaf('01', [{...}, {...}")
+    assert len(repr(shard)) < 100
+
+
 def parent(ctx):
     for name in ("x", "y"):
         yield Shard(leaf, name)

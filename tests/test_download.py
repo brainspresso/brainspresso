@@ -467,6 +467,31 @@ def test_skip_existing_does_not_touch_network(srv, tmp_path):
     assert (tmp_path / "i").read_bytes() == b"local"
 
 
+def test_table_updates_of_a_download(srv, tmp_path, monkeypatch):
+    # (one update per status, the details merged into it: three for a
+    # file, not one per chunk, size and checksum, issue #77)
+    from brainspresso.download.manager import DownloadTable
+
+    rows = []
+    monkeypatch.setattr(
+        DownloadTable, "__call__", lambda self, row: rows.append(row)
+    )
+    monkeypatch.setattr(DownloadManager, "REFRESH_INTERVAL", 3600)
+    # (a monotonic clock below the interval, as on a machine booted less
+    # than an hour ago: the first update is not held back for all that)
+    real, start = time.monotonic, time.monotonic()
+    monkeypatch.setattr(time, "monotonic", lambda: real() - start)
+    run(Downloader(f"{srv.url}/u", tmp_path / "u"))
+    assert [row.get("status") for row in rows] == [
+        None,
+        "setting mtime",
+        "done",
+    ]
+    assert rows[0]["size"] == SIZE
+    assert rows[1]["done"] == SIZE and rows[1]["done%"] == 100
+    assert rows[1]["checksum"] == "-"
+
+
 def test_known_size_short_read_is_resumed(srv, tmp_path, monkeypatch):
     fast_retries(monkeypatch)
     srv.rules["j"] = {"drop_after": 1000, "drop_times": 1}

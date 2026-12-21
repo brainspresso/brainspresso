@@ -11,6 +11,7 @@ from typing import Any
 
 import humanize
 import pyout
+from pyout.common import Content, ContentWithSummary
 
 lg = logging.getLogger(__name__)
 
@@ -191,10 +192,76 @@ def get_style(hide_if_missing=True, has_size=True):
     return STYLE
 
 
+class _ThrottledSummary(ContentWithSummary):
+    """
+    Content whose summary rows are recomputed at most every `interval`.
+
+    `pyout` summarises every row of the table at each update (the
+    `aggregate` of a column, e.g. the counts of the statuses): a table
+    of `n` rows costs O(n²), most of the CPU of a harvest of many small
+    files. Between two refreshes the last summary is shown again (it
+    lags by at most `interval` seconds); `Tabular.__exit__` makes it
+    exact (`LogSafeTabular`).
+    """
+
+    #: Minimum delay (seconds) between two computations of the summary
+    interval: float = 0.5
+
+    def __init__(self, fields):
+        super().__init__(fields)
+        self.stale = False
+        self._last: tuple[float, str | None] | None = None
+
+    def init_columns(self, columns, ids, table_width=None):
+        super().init_columns(columns, ids, table_width=table_width)
+        self._last = None  # (new widths: rendered again)
+
+    def update(self, row, style):
+        now = time.monotonic()
+        if self.summary and self._last is not None:
+            at, summary = self._last
+            if now - at < self.interval:
+                content, status = Content.update(self, row, style)
+                self.stale = True
+                return content, status, summary
+        content, status, summary = super().update(row, style)
+        self._last = (now, summary)
+        self.stale = False
+        return content, status, summary
+
+    def expire(self) -> None:
+        """Compute the summary at the next update."""
+        self._last = None
+
+
 class LogSafeTabular(pyout.Tabular):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        # (`pyout.Tabular.__init__` creates it: not an override of `_init`)
+        if type(self._content) is ContentWithSummary:
+            self._content = _ThrottledSummary(self._content.fields)
+        self._last_row = None
+
     @staticmethod
     def exclude_all(r):
         return False
+
+    def __call__(self, row, style=None):
+        self._last_row = (row, style)
+        return super().__call__(row, style)
+
+    def _final_summary(self) -> None:
+        """Write the last row again, with a summary of all the rows."""
+        content = self._content
+        if not (isinstance(content, _ThrottledSummary) and content.stale):
+            return
+        row, style = self._last_row
+        if not isinstance(row, dict) or any(map(callable, row.values())):
+            return  # (a producer would run again)
+        content.expire()
+        # (`pyout.Tabular`: not a subclass' `__call__`, e.g. one that
+        # memorises rows)
+        pyout.Tabular.__call__(self, row, style)
 
     def __enter__(self):
         super().__enter__()
@@ -213,6 +280,8 @@ class LogSafeTabular(pyout.Tabular):
 
     def __exit__(self, exc_type, exc_value, tb):
         try:
+            if exc_type is None:
+                self._final_summary()
             super().__exit__(exc_type, exc_value, tb)
         finally:
             root = logging.getLogger()
