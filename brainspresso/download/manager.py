@@ -207,10 +207,12 @@ class DownloadManager:
             # Updates without a "status" (progress, size, checksum) are
             # rate-limited, merged into the next one: rendering the table
             # at every chunk, or several times per small file, would
-            # slow down the downloads.
+            # slow down the downloads. The first update of a download is
+            # never held back (`time.monotonic()` counts from an arbitrary
+            # point, the boot on Linux, and can be below the interval).
             now = time.monotonic()
-            if "status" not in status:
-                if now - last_emit.get(path, 0) < self.REFRESH_INTERVAL:
+            if "status" not in status and path in last_emit:
+                if now - last_emit[path] < self.REFRESH_INTERVAL:
                     pending[path] = {**pending.get(path, {}), **status}
                     return
             status = {**pending.pop(path, {}), **status}

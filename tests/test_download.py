@@ -477,6 +477,10 @@ def test_table_updates_of_a_download(srv, tmp_path, monkeypatch):
         DownloadTable, "__call__", lambda self, row: rows.append(row)
     )
     monkeypatch.setattr(DownloadManager, "REFRESH_INTERVAL", 3600)
+    # (a monotonic clock below the interval, as on a machine booted less
+    # than an hour ago: the first update is not held back for all that)
+    real, start = time.monotonic, time.monotonic()
+    monkeypatch.setattr(time, "monotonic", lambda: real() - start)
     run(Downloader(f"{srv.url}/u", tmp_path / "u"))
     assert [row.get("status") for row in rows] == [
         None,

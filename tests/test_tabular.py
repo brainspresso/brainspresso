@@ -6,8 +6,9 @@ exact when the table closes.
 
 import io
 
+import pyout
 import pytest
-from pyout import summary
+from pyout import summary, tabular_dummy
 
 from brainspresso.download.manager import DownloadTable
 from brainspresso.utils import tabular
@@ -32,10 +33,32 @@ def summaries(monkeypatch):
     return calls
 
 
-@pytest.mark.parametrize("mode", ["final", "update"])
-def test_summary_is_throttled(summaries, mode):
+# (on Windows, `pyout.Tabular` is `pyout.tabular_dummy.Tabular`, whose
+# stream never supports updates: an interactive table is "incremental"
+# there, the "update" mode does not exist)
+UPDATES = pyout.Tabular is not tabular_dummy.Tabular
+
+
+@pytest.mark.parametrize(
+    "mode, interactive",
+    [
+        ("final", False),
+        ("incremental", True),
+        pytest.param(
+            "update",
+            True,
+            marks=pytest.mark.skipif(
+                not UPDATES, reason="pyout has no update mode on Windows"
+            ),
+        ),
+        # (what pyout chooses for a terminal: "update", or "incremental"
+        # on Windows)
+        (None, True),
+    ],
+)
+def test_summary_is_throttled(summaries, mode, interactive):
     out = io.StringIO()
-    table = DownloadTable(stream=out, interactive=mode == "update", mode=mode)
+    table = DownloadTable(stream=out, interactive=interactive, mode=mode)
     with table:
         for i in range(N):
             table({"path": f"sub-{i:03d}.json", "size": 10})
