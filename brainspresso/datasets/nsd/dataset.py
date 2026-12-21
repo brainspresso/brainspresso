@@ -7,7 +7,9 @@ as a hosted dataset (`roast.hosted.harvest_hosted`: images placed
 directly, metadata downloaded to `sourcedata/natural-scenes-dataset/`
 and roasted), with the experiment files (`--folders sourcedata`) and
 the stimuli (`--folders stimuli`) if asked for (`harvest.EXTRAS`).
-`roast` and `compost` are those of every hosted dataset.
+`roast` and `compost` are those of every hosted dataset; the sidecars of
+the bucket lack `TaskName` (REQUIRED for BOLD), which the roast fills from
+the task entity (`bids.hosted.TaskNames`, with `--repair`).
 
 Access is under the NSD Data Access Agreement (a form on the NSD
 website): the bucket does not check it.
@@ -18,6 +20,7 @@ from pathlib import Path
 from humanize import naturalsize
 
 from brainspresso.bids.harvest import format_summary, summarize
+from brainspresso.bids.hosted import TaskNames
 from brainspresso.bids.select import Selection
 from brainspresso.datasets.base import Dataset
 from brainspresso.datasets.nsd.harvest import BUCKET, FOLDER, collect
@@ -75,6 +78,10 @@ class NSD(Dataset):
         if command == "info":
             return "Show the content of the raw data (lists the bucket)."
         return super().describe(command)
+
+    def fill_templates(self) -> list:
+        """Opt in to `TaskName` from the task entity (`TaskNames`)."""
+        return [*super().fill_templates(), TaskNames()]
 
     def harvest(self, layout, args):
         """List the bucket (pruned) and download the selection."""

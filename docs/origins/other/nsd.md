@@ -32,6 +32,14 @@ metadata (sidecars, tables, `README`) is kept in
 `sourcedata/natural-scenes-dataset/` and roasted into the dataset (repaired,
 tables trimmed to what is on disk).
 
+* The BOLD and single-band reference sidecars of the bucket lack `TaskName`
+  (required by BIDS): the roast fills it from the task entity
+  (`task-nsdcore` gives `"TaskName": "nsdcore"`), unless `--no-repair`.
+  The pristine copies are left as they are.
+* The top-level physiology sidecars (`recording-cardiac_physio.json`,
+  `recording-respiratory_physio.json`) are only written when the selection
+  has physiological recordings (only some sessions have them).
+
 * `sub-01` to `sub-08`; `--sub 1` selects `sub-01`.
 * Sessions `ses-nsd01` to `ses-nsd40` (the NSD core experiment, `task-nsdcore`,
   with `_events.tsv`), `ses-prffloc` (retinotopy and category localiser),
