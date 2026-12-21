@@ -23,7 +23,12 @@ from fake_s3 import bucket_app, serve
 
 from brainspresso.actions.state import read_task_states
 from brainspresso.bids.compost import compost
-from brainspresso.bids.harvest import InlineEntry, sha256, update_files
+from brainspresso.bids.harvest import (
+    InlineEntry,
+    manifest_files,
+    sha256,
+    update_files,
+)
 from brainspresso.bids.hosted import (
     FillPlan,
     FillTemplate,
@@ -1877,6 +1882,30 @@ def test_hosted_roast_keeps_inherited_sidecars(tmp_path, openneuro):
     inherited.unlink()
     on("roast", tmp_path, "--task", "rest")
     assert inherited.exists()
+
+
+def test_top_level_sidecar_without_data_is_not_roasted(tmp_path, openneuro):
+    # a top-level sidecar that applies to no file of the dataset is not
+    # written (SIDECAR_WITHOUT_DATAFILE), and removed by a roast if an
+    # earlier one wrote it; it is back with its data
+    lay = on("harvest", tmp_path, "--sub", "01")
+    top = lay.raw / "task-rest_bold.json"
+    assert top.exists()
+    bold = lay.raw / "sub-01/func/sub-01_task-rest_bold.nii.gz"
+    bold.unlink()
+    on("roast", tmp_path, "--if-exists", "update")
+    assert not top.exists()
+    # (its entry stays: the roast that finds the data again writes it)
+    assert top.relative_to(lay.root).as_posix() in manifest_files(lay)
+    on("harvest", tmp_path, "--sub", "01")
+    assert bold.exists() and top.exists()
+
+
+def test_top_level_sidecar_of_unfetched_data_is_roasted(tmp_path, openneuro):
+    # `--sidecars only`: the selected images count, as for the tables
+    lay = on("harvest", tmp_path, "--sub", "01", "--sidecars", "only")
+    assert not (lay.raw / "sub-01/func/sub-01_task-rest_bold.nii.gz").exists()
+    assert (lay.raw / "task-rest_bold.json").exists()
 
 
 def test_edited_field_map_round_trip(tmp_path, openneuro):

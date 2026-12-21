@@ -29,6 +29,9 @@ Archive repairs
 ---------------
 Not applied by `repair_json`/`repair_tsv` (hosted trees are unchanged):
 the roasters of archives (PRIME-DE) call them on the files they read.
+A hosted dataset may opt in to `task_name` (`bids.hosted.TaskNames`,
+e.g. NSD, whose sidecars lack `TaskName`): its metadata roast applies
+it, with the other repairs, to sidecars that inherit no `TaskName`.
 
 * `rename_keys`: misspelt keys (`MagneticFieldStrenth`,
   `ManufacturesModelName`) take their BIDS name when it is absent
@@ -288,7 +291,9 @@ def repair_sidecar(
 
     The pure part of `repair_json`: `fix_sidecar`, then the rules that
     depend on the name of the file (`MTState`, `MP2RAGE`, `phasediff`).
-    Neither `rename_keys` nor `task_name` (archive repairs) is applied.
+    Neither `rename_keys` nor `task_name` (archive repairs) is applied
+    (a hosted roast applies `task_name` where a dataset opts in to it,
+    `bids.hosted.render`).
 
     Parameters
     ----------
@@ -320,7 +325,9 @@ def repair_sidecar(
     return fixed
 
 
-def task_name(meta: dict, name: str) -> dict:
+def task_name(
+    meta: dict, name: str, suffixes: Iterable[str] = TASK_SUFFIXES
+) -> dict:
     """
     Add the `TaskName` of a sidecar of task data from its task entity.
 
@@ -333,7 +340,9 @@ def task_name(meta: dict, name: str) -> dict:
         Content of a sidecar
     name : str
         Its file name (`*_task-<label>_[...]_<suffix>.json`, `suffix` in
-        `TASK_SUFFIXES`)
+        `suffixes`)
+    suffixes : iterable of str
+        Suffixes of task data (default: `TASK_SUFFIXES`)
 
     Returns
     -------
@@ -345,7 +354,7 @@ def task_name(meta: dict, name: str) -> dict:
         r"([A-Za-z0-9]+)\.json$",
         name,
     )
-    if match and match.group(2) in TASK_SUFFIXES and "TaskName" not in meta:
+    if match and match.group(2) in set(suffixes) and "TaskName" not in meta:
         return {**meta, "TaskName": match.group(1)}
     return meta
 
