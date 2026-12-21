@@ -72,10 +72,30 @@ bx nsd roast /data
 ## License
 
 The `dataset_description.json` of the bucket declares `CC0`, but access to NSD
-is granted through the *NSD Data Access Agreement*: fill it in on the NSD
-website, and follow the terms of use given with it and in the NSD Data Manual
-it links to. Cite the NSD data paper (below), and the NSD-synthetic and
-NSD-imagery papers if you use those sessions.
+is granted through the *NSD Data Access Agreement*, the *Data Sharing and Usage
+Agreement* of the Center for Magnetic Resonance Research (CMRR): fill it in on
+the NSD website before downloading or processing the data. In short, it
+requires that you
+
+* use the data only for research and educational purposes;
+* do not distribute the dataset or any of its components to anyone else, and
+  do not sell or monetise it;
+* have everyone on your team who uses the data comply with the agreement;
+* comply with the rules of your institution and its IRB, and with federal,
+  state and local regulations;
+* do not try to retrieve protected health information of the participants
+  (the data are de-identified), and report any you come across to the
+  principal investigator;
+* cite the NSD data paper (below) in every presentation and publication, and
+  the NSD-synthetic paper if you use those data.
+
+The data come "as is", without warranty or support from CMRR. The agreement
+also asks you to acknowledge the funding of NSD, with wording similar to:
+*"Collection of the NSD dataset was supported by NSF IIS-1822683 and NSF
+IIS-1822929."*
+
+Because of the no-distribution clause, a harvested or roasted NSD folder must
+not be shared outside the people covered by the agreement.
 
 The images shown to the participants come from
 [Microsoft COCO](https://cocodataset.org/#termsofuse). The COCO Consortium does
@@ -106,3 +126,8 @@ the licence of each image), whatever the terms of NSD.
           doi     = {10.1038/s41593-021-00962-x},
         }
         ```
+
+    2. Gifford AT, Cichy RM, Naselaris T, Kay K.
+       *A 7T fMRI dataset of synthetic images for out-of-distribution
+       modeling of vision.*
+       Nat Commun, 2026. Cite it too if you use the NSD-synthetic data.

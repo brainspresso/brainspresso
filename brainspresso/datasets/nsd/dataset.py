@@ -31,7 +31,7 @@ Natural Scenes Dataset (NSD): 7T fMRI of thousands of natural scenes
                     physiology; ~40 sessions per subject
 * **Populations**   8 healthy adults
 * **Host**          s3://natural-scenes-dataset (AWS Open Data)
-* **License**       NSD Data Access Agreement (fill it in before use)
+* **License**       NSD Data Access Agreement (research and education only, no redistribution; fill it in before use)
 * **URL**           https://naturalscenesdataset.org
 """  # noqa: E501
 
