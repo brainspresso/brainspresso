@@ -81,6 +81,7 @@ nav = [
       {"Bullitt" = "origins/other/bullitt.md"},
       {"GSP" = "origins/other/gsp.md"},
       {"IXI" = "origins/other/ixi.md"},
+      {"NSD" = "origins/other/nsd.md"},
       {"UNC-Wisconsin" = "origins/other/unc-wisconsin.md"},
     ]},
   ]},

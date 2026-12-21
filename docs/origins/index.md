@@ -105,6 +105,7 @@ The [Open Access Series of Imaging Studies](oasis/index.md).
 | [`bullitt`](other/bullitt.md) | Designed Database of MR Brain Images of Healthy Volunteers | Healthy adults | converted | Open | Not stated |
 | [`gsp`](other/gsp.md) | Brain Genomics Superstruct Project | Healthy young adults | converted | Dataverse account | GSP data use terms |
 | [`ixi`](other/ixi.md) | Information eXtraction from Images | Healthy adults | converted | Open | CC BY-SA 3.0 |
+| [`nsd`](other/nsd.md) | Natural Scenes Dataset, 7T fMRI | Healthy adults | hosted | Data access agreement | NSD Data Access Agreement |
 | [`unc-wisconsin`](other/unc-wisconsin.md) | UNC-Wisconsin Rhesus Macaque Neurodevelopment Database | Rhesus macaques | converted | Open | Unclear |
 
 ## Using a dataset
