@@ -86,6 +86,7 @@ def test_cli_commands():
         "acpi",
         "natview",
         "simon",
+        "nsd",
     }
     assert expected <= commands
 
