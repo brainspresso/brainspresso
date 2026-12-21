@@ -52,11 +52,13 @@ inside a dataset that is already cached (a site of a "sites" layout).
 Cost of a lock (issue #77): an acquisition makes no `realpath` call once
 the folders it uses are known. The resolved path of each folder is
 cached (`_real_dir`), and each hit is checked by one `os.stat` of the
-folder (its (st_dev, st_ino)): a link retargeted, or a folder replaced
-by a link or another folder, is resolved again; a folder that does not
-exist yet is not cached. With it, the dataset of a folder is cached as
-a plan (the dataset, the prefix of the lock keys of its files, its lock
-folder: hits only), from which the lock file is computed on strings
+folder (its (st_dev, st_ino)), and a hit reached through a link by one
+more of its resolved path: a link retargeted, or a folder replaced by a
+link or another folder (even one that reuses the inode number), is
+resolved again; a folder that does not exist yet is not cached. With
+it, the dataset of a folder is cached as a plan (the dataset, the prefix
+of the lock keys of its files, its lock folder: hits only), from which
+the lock file is computed on strings
 (`_lock_path`; the pathlib reference `_lock_file_reference` gives the
 same lock file). Both caches are dropped by `forget_datasets` and in a
 forked child. The folder of a lock file is created only when the lock
@@ -215,12 +217,12 @@ Limitations
   the lock file (a writer's signature, else `utime`), but a lock held
   longer than the cleaning age can still be split.
 * The cache of resolved folders does not see a folder moved and then
-  linked back from its old path (the link leads to the same inode), nor
-  an inode number reused, while a command runs: until `forget_datasets`
-  or the next command, its files keep the lock files of the old path
-  (another process may lock them through others: restructuring a
-  dataset while a command uses it is not supported), and a lock folder
-  so moved keeps its old alias key (in-process merging of spellings).
+  linked back from its old path (the link leads to the same inode)
+  while a command runs: until `forget_datasets` or the next command,
+  its files keep the lock files of the old path (another process may
+  lock them through others: restructuring a dataset while a command
+  uses it is not supported), and a lock folder so moved keeps its old
+  alias key (in-process merging of spellings).
 * Lock files accumulate (one per file ever locked). Deleting the
   `locks/` folder is safe only while no brainspresso process uses the
   dataset.
@@ -467,8 +469,11 @@ _generation = 0
 # another folder), gives another (st_dev, st_ino), and the folder is
 # resolved again. Only folders that exist are cached (not one without an
 # inode number), and only if `os.stat` of the resolved path gives the
-# same (st_dev, st_ino). Not seen: a folder moved and linked back, or an
-# inode number reused, while a command runs.
+# same (st_dev, st_ino). A hit reached through a link (resolved path
+# other than the folder) also checks the resolved path with `os.stat`: a
+# link retargeted to another folder that reuses the inode number of the
+# old one is resolved again. Not seen: a folder moved and linked back
+# while a command runs.
 _REAL_DIR_CACHE_SIZE = 4096
 _real_dirs: "OrderedDict[str, tuple[int, int, str]]" = OrderedDict()
 
@@ -506,9 +511,22 @@ def _real_dir(folder: str) -> str:
         if hit is not None:
             if hit[:2] == ident:
                 _real_dirs.move_to_end(folder)
-                return hit[2]
-            del _real_dirs[folder]
+                if hit[2] == folder:  # (no link on its path)
+                    return hit[2]
+            else:
+                del _real_dirs[folder]
+                hit = None
         generation = _generation
+    if hit is not None:
+        # (reached through a link: the resolved folder must still be the
+        # one cached, not another folder that reuses its inode number)
+        try:
+            found = os.stat(hit[2])
+        except OSError:
+            found = None
+        if found is not None and (found.st_dev, found.st_ino) == ident:
+            return hit[2]
+        _forget_real_dir(folder)
     real = os.path.realpath(folder)
     if not st.st_ino:
         return real

@@ -6,14 +6,15 @@ skip, and that the shortcuts keep the lock file and the exclusion.
 * the signature of a writer is written in place, padded, without
   truncating the lock file at every hold;
 * resolved folders are cached (`_real_dir`), each hit checked by
-  `os.stat`: a link retargeted, a folder created or replaced later, is
-  resolved again;
+  `os.stat` (and its resolved path too, through a link): a link
+  retargeted, a folder created or replaced later, is resolved again;
 * the lock file is computed on strings (`_lock_path`), from the cached
   plan of the folder of a file: the same lock file as the pathlib
   reference (`_lock_file_reference`), and dataset misses not cached.
 """
 
 import errno
+import hashlib
 import multiprocessing
 import os
 import random
@@ -420,6 +421,14 @@ def test_lock_folder_swapped_for_a_link(tmp_path):
     assert locks._real_dirs[str(folder)][2] == os.path.realpath(copy)
 
 
+def fresh_lock_file(path, ds) -> Path:
+    """The lock file of `path` in `ds`, all resolved again (no cache)."""
+    real = os.path.realpath(path)
+    key = Path(os.path.relpath(real, os.path.realpath(ds))).as_posix()
+    digest = hashlib.sha256(locks._normalise(key).encode()).hexdigest()
+    return ds / STATE_DIR / "locks" / digest[:2] / f"{digest}.lock"
+
+
 def test_limitation_folder_moved_and_linked_back(tmp_path):
     """
     The accepted limitation (`_real_dirs`): a folder moved, then a link
@@ -444,6 +453,44 @@ def test_limitation_folder_moved_and_linked_back(tmp_path):
     forget_datasets()  # (a new command resolves it again)
     with FileLock(path) as lock:
         assert entry_ident(lock)[2] == resolved_key(lockfile)
+
+
+@pytest.mark.skipif(WINDOWS, reason="a link to a folder is not replaced")
+@pytest.mark.parametrize(
+    "is_dataset", [False, True], ids=["folder", "dataset"]
+)
+def test_link_retargeted_to_a_reused_inode(tmp_path, is_dataset):
+    """
+    A link to A is cached; A is deleted, B created (ext4 and tmpfs give
+    it the inode number of A at once) and the link retargeted to B: the
+    link has the (st_dev, st_ino) of the cached entry, but its resolved
+    path is checked too. Else the lock files of A/ would be used (and A
+    recreated by the lazy creation of the lock folder, for a dataset).
+    """
+    root = dataset(tmp_path / "D")
+    a, b, cur = root / "A", root / "B", root / "cur"
+    (a / STATE_DIR if is_dataset else a).mkdir(parents=True)
+    cur.symlink_to("A", target_is_directory=True)
+    path = cur / "f.json"
+    with FileLock(path, exclusive=True) as lock:
+        assert lock.lockfile.is_relative_to(a if is_dataset else root)
+    inode = os.stat(a).st_ino
+    shutil.rmtree(a)
+    b.mkdir()  # (before its state folder: the inode of A, not of A/...)
+    if is_dataset:
+        (b / STATE_DIR).mkdir()
+    if os.stat(b).st_ino != inode:
+        shutil.rmtree(b)
+        pytest.skip("the inode number of A is not reused here")
+    cur.unlink()
+    cur.symlink_to("B", target_is_directory=True)
+    ds = b if is_dataset else root
+    assert lock_file(path) == (fresh_lock_file(b / "f.json", ds), ds)
+    with FileLock(path, exclusive=True) as lock:
+        assert lock.lockfile == fresh_lock_file(b / "f.json", ds)
+        assert not other_process_gets(b / "f.json", exclusive=False)
+    assert not a.exists()
+    assert locks._real_dirs[str(cur)][2] == str(b)
 
 
 def test_lock_file_that_is_a_link(tmp_path):
