@@ -215,13 +215,16 @@ def signature() -> str:
 def test_signature_is_padded_and_read_by_earlier_versions(tmp_path):
     path = dataset(tmp_path / "DS") / "x.nii"
     with FileLock(path, exclusive=True) as lock:
-        data = lock.lockfile.read_bytes()
-        assert len(data) == locks._SIGNATURE_SIZE
-        assert data == f"\n{signature()}\n".encode().ljust(
-            locks._SIGNATURE_SIZE, b"\n"
-        )
+        # what another process reports (`LockTimeout.holder`). First:
+        # reading the lock file below opens and closes it in this
+        # process, which drops classic (per-process) locks (macOS).
+        result = SPAWN.Queue()
+        proc = SPAWN.Process(target=try_lock, args=(path, False, 0.2, result))
+        proc.start()
+        assert result.get(timeout=SOON) == f"timeout: a writer ({signature()})"
+        proc.join(SOON)
         if not WINDOWS:  # (byte 0 is locked there: read from a holder
-            # of another process only, below)
+            # of another process only, above)
             out = subprocess.run(
                 [sys.executable, "-c", OLD_READER, str(lock.lockfile)],
                 capture_output=True,
@@ -229,12 +232,11 @@ def test_signature_is_padded_and_read_by_earlier_versions(tmp_path):
                 check=True,
             )
             assert out.stdout.strip() == signature()
-        # what another process reports (`LockTimeout.holder`)
-        result = SPAWN.Queue()
-        proc = SPAWN.Process(target=try_lock, args=(path, False, 0.2, result))
-        proc.start()
-        assert result.get(timeout=SOON) == f"timeout: a writer ({signature()})"
-        proc.join(SOON)
+        data = lock.lockfile.read_bytes()
+        assert len(data) == locks._SIGNATURE_SIZE
+        assert data == f"\n{signature()}\n".encode().ljust(
+            locks._SIGNATURE_SIZE, b"\n"
+        )
 
 
 def test_longer_signature_is_truncated_once(tmp_path, monkeypatch):
