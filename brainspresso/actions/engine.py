@@ -111,6 +111,7 @@ import multiprocessing
 import os
 import pickle
 import re
+import reprlib
 import shutil
 import socket
 import tempfile
@@ -514,9 +515,16 @@ class Shard:
         )
 
     def __repr__(self):
-        """Name of the function and arguments."""
-        args = ", ".join(map(repr, self.args))
+        """Name of the function and arguments (abridged: `_REPR`)."""
+        args = ", ".join(map(_REPR.repr, self.args))
         return f"{getattr(self.fn, '__name__', self.fn)}({args})"
+
+
+#: Abridged repr of the arguments of a shard: its name in the progress
+#: table and in messages (the files of a subject would make it megabytes
+#: long, and the table renders it at every update)
+_REPR = reprlib.Repr()
+_REPR.maxlevel, _REPR.maxstring, _REPR.maxother = 1, 60, 60
 
 
 # ----------------------------------------------------------------------
