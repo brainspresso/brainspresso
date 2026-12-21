@@ -850,13 +850,14 @@ def _ident(fd: int, path: str) -> tuple | None:
     return dev, ino, _alias_key(path)
 
 
-def _open_lockfile(path: Path) -> tuple[int, bool]:
+def _open_lockfile(path: str | os.PathLike) -> tuple[int, bool]:
     """
     Open (and create) a lock file: (descriptor, writable).
 
     Read-only where it cannot be written for lack of permission
     (EACCES, EPERM, EROFS: enough for a reader). Its folder is created
-    first; a folder removed meanwhile is retried.
+    only if it is missing (`FileNotFoundError`), then the lock file is
+    opened again; a folder removed meanwhile is retried.
 
     Raises
     ------
@@ -867,11 +868,12 @@ def _open_lockfile(path: Path) -> tuple[int, bool]:
     attempt = 0
     while True:
         try:
-            path.parent.mkdir(parents=True, exist_ok=True)
+            if attempt:
+                os.makedirs(os.path.dirname(path), exist_ok=True)
             return os.open(path, os.O_RDWR | os.O_CREAT | flags, 0o666), True
         except FileNotFoundError:
             attempt += 1
-            if attempt >= 3:
+            if attempt > _OPEN_ATTEMPTS:
                 raise
         except OSError as e:
             if e.errno not in _READ_ONLY:
@@ -881,6 +883,9 @@ def _open_lockfile(path: Path) -> tuple[int, bool]:
 
 # errno of a lock file (or its folder) that this user cannot write
 _READ_ONLY = (errno.EACCES, errno.EPERM, errno.EROFS)
+# Attempts to create the folder of a lock file and open it (a folder
+# removed meanwhile, by hand, is created again)
+_OPEN_ATTEMPTS = 3
 
 
 def _touch(fd: int) -> None:
@@ -1203,7 +1208,7 @@ class FileLock:
                 continue
             # (no lock held: opening, creating and `fstat` are I/O)
             try:
-                fd, writable = _open_lockfile(Path(path))
+                fd, writable = _open_lockfile(path)
             except OSError as e:
                 if self.exclusive:
                     raise LockError(
