@@ -29,10 +29,6 @@ lg = getLogger(__name__)
 #: Concurrent downloads when none is given (`DownloadManager(jobs=None)`)
 DEFAULT_JOBS = 4
 
-# Keys of "progress" statuses, which are rate-limited before display
-_PROGRESS_KEYS = frozenset({"done", "done%", "dspeed", "wspeed", "tspeed"})
-
-
 _failures: ContextVar[list | None] = ContextVar("failures", default=None)
 _truncated: ContextVar[list | None] = ContextVar("truncated", default=None)
 
@@ -208,16 +204,16 @@ class DownloadManager:
                 failures.append(path)
             if status.pop("truncated", False) and truncated is not None:
                 truncated.append(path)
-            # Progress statuses are rate-limited: rendering the table
-            # at every chunk would slow down the downloads.
+            # Updates without a "status" (progress, size, checksum) are
+            # rate-limited, merged into the next one: rendering the table
+            # at every chunk, or several times per small file, would
+            # slow down the downloads.
             now = time.monotonic()
-            if _PROGRESS_KEYS.issuperset(status):
+            if "status" not in status:
                 if now - last_emit.get(path, 0) < self.REFRESH_INTERVAL:
-                    pending[path] = status
+                    pending[path] = {**pending.get(path, {}), **status}
                     return
-            else:
-                status = {**pending.pop(path, {}), **status}
-            pending.pop(path, None)
+            status = {**pending.pop(path, {}), **status}
             last_emit[path] = now
             self.out({"path": path, **status})
 
