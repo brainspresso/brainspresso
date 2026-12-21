@@ -49,13 +49,33 @@ later is seen). `forget_datasets` (called by `Layout.ensure_state` when
 it creates a state folder) drops the cache, for a state folder created
 inside a dataset that is already cached (a site of a "sites" layout).
 
+Cost of a lock (issue #77): an acquisition makes no `realpath` call once
+the folders it uses are known. The resolved path of each folder is
+cached (`_real_dir`), and each hit is checked by one `os.stat` of the
+folder (its (st_dev, st_ino)), and a hit reached through a link by one
+more of its resolved path: a link retargeted, or a folder replaced by a
+link or another folder (even one that reuses the inode number), is
+resolved again; a folder that does not exist yet is not cached; an
+entry older than `_REAL_DIR_TTL` (2 s) is resolved again. With it,
+the dataset of a folder is cached as a plan (the dataset, the prefix of
+the lock keys of its files, its lock folder: hits only), from which the
+lock file is computed on strings
+(`_lock_path`; the pathlib reference `_lock_file_reference` gives the
+same lock file). Both caches are dropped by `forget_datasets` and in a
+forked child. The folder of a lock file is created only when the lock
+file cannot be opened for lack of it, and the signature of a writer is
+written in place (see below).
+
 A **reader** holds a *shared* lock (any number of readers at once), a
 **writer** an *exclusive* lock (no reader and no other writer).
 Acquisition waits, polling with a growing delay, up to a timeout
 (`DEFAULT_TIMEOUT`, or `$BRAINSPRESSO_LOCK_TIMEOUT` in seconds, or the
 `timeout` argument), then raises `LockTimeout`, whose message names the
 file and what holds it (readers or a writer, with the process id and
-host of a writer, which it writes in the lock file once it holds it).
+host of a writer, which it writes in the lock file once it holds it:
+"pid N on host" between newlines, padded with newlines to 128 bytes and
+written over the previous one, the lock file being truncated only if it
+is longer).
 
 Design: two layers
 ------------------
@@ -71,7 +91,9 @@ of one file raises `LockError` at once instead of deadlocking).
   which would merge `/d/DS` and `/d/ds` on a case-sensitive
   filesystem) and by identity, `(st_dev, st_ino, alias key)` from
   `fstat` of a descriptor already held (never from `stat` of a path),
-  the alias key being the resolved path, NFC-normalised and casefolded.
+  the alias key being the resolved path, NFC-normalised and casefolded
+  (its folder resolved through the cache of `_real_dir`, the lock file
+  itself only if `lstat` shows a link).
   So two spellings of one lock file share one entry: a symbolic link
   resolves through `realpath`, a case alias (macOS, Windows) through
   the casefolding; two distinct files never merge, even with equal
@@ -193,8 +215,15 @@ Limitations
   the exclusion between processes (in the process, its holders keep
   excluding each other; the next OS acquisition retires the entry).
   Temporary-file cleaners: each OS acquisition refreshes the times of
-  the lock file, but a lock held longer than the cleaning age can still
-  be split.
+  the lock file (`utime`, after a writer's signature), but a lock held
+  longer than the cleaning age can still be split.
+* The cache of resolved folders does not see at once a folder moved
+  and then linked back from its old path (the link leads to the same
+  inode): for up to `_REAL_DIR_TTL` (2 s), or until `forget_datasets`,
+  its files keep the lock files of the old path (another process may
+  lock them through others: restructuring a dataset while a command
+  uses it is not supported), and a lock folder so moved keeps its old
+  alias key (in-process merging of spellings).
 * Lock files accumulate (one per file ever locked). Deleting the
   `locks/` folder is safe only while no brainspresso process uses the
   dataset.
@@ -213,6 +242,7 @@ import functools
 import hashlib
 import os
 import socket
+import stat
 import struct
 import sys
 import tempfile
@@ -352,10 +382,16 @@ def lock_timeout(timeout: float | None = None) -> float:
     return DEFAULT_TIMEOUT
 
 
+def _real_parent(path: str | os.PathLike) -> tuple[str, str]:
+    """(folder, name) of a path, the links of its folder resolved."""
+    head, tail = os.path.split(os.path.abspath(path))
+    return _real_dir(head), tail
+
+
 def _real(path: str | os.PathLike) -> Path:
     """Absolute path, with the symbolic links of its folder resolved."""
-    path = Path(os.path.abspath(path))
-    return Path(os.path.realpath(path.parent)) / path.name
+    head, tail = _real_parent(path)
+    return Path(head) / tail
 
 
 def is_state_folder(folder: str | os.PathLike) -> bool:
@@ -407,7 +443,8 @@ def _is_state_dir(folder: Path) -> bool:
     return is_state_folder(folder)
 
 
-# Dataset of each (resolved) folder that holds locked files. Only hits
+# Dataset of each (resolved) folder that holds locked files, as
+# `_Plan`s. Only hits
 # are cached: a folder outside any dataset is looked up again each time,
 # so a state folder created later is found. A hit can only go stale if a
 # *nearer* state folder is created later (a site of a "sites" layout
@@ -416,11 +453,34 @@ def _is_state_dir(folder: Path) -> bool:
 # ensure_state` calls it), or if the state folder is deleted while
 # processes use it.
 _DATASET_CACHE_SIZE = 4096
-_datasets: "OrderedDict[Path, Path]" = OrderedDict()
+# (dataset, prefix of the lock keys of the folder's files: its path
+# relative to the dataset and "/", or "" for the dataset itself, folder
+# of the dataset's lock files)
+_Plan = tuple[Path, str, str]
+_datasets: "OrderedDict[str, _Plan]" = OrderedDict()
 _datasets_lock = threading.Lock()
 
 
 _generation = 0
+
+# Resolved folders (`_real_dir`), under `_datasets_lock` too: absolute
+# folder, as given -> (st_dev, st_ino, `os.path.realpath` of it). Each hit
+# is checked with one `os.stat` of the folder, which follows the links of
+# its path: a link retargeted, or a folder replaced by a link (or by
+# another folder), gives another (st_dev, st_ino), and the folder is
+# resolved again. Only folders that exist are cached (not one without an
+# inode number), and only if `os.stat` of the resolved path gives the
+# same (st_dev, st_ino). A hit reached through a link (resolved path
+# other than the folder) also checks the resolved path with `os.stat`: a
+# link retargeted to another folder that reuses the inode number of the
+# old one is resolved again. An entry is resolved again after
+# `_REAL_DIR_TTL` seconds (`time.monotonic`, stored with it): a folder
+# moved and linked back from its old path (same inode) is seen within
+# that time.
+_REAL_DIR_CACHE_SIZE = 4096
+#: Seconds after which a cached resolved folder is resolved again
+_REAL_DIR_TTL = 2.0
+_real_dirs: "OrderedDict[str, tuple[int, int, str, float]]" = OrderedDict()
 
 
 def forget_datasets() -> None:
@@ -428,23 +488,101 @@ def forget_datasets() -> None:
     global _generation
     with _datasets_lock:
         _datasets.clear()
+        _real_dirs.clear()
         _generation += 1
 
 
-def _dataset_of(folder: Path) -> Path | None:
-    """Nearest ancestor-or-self of a resolved folder with a state folder."""
+def _real_dir(folder: str) -> str:
+    """
+    `os.path.realpath` of an absolute folder, cached (see `_real_dirs`).
+
+    Parameters
+    ----------
+    folder : str
+        Absolute, normalised path of a folder (need not exist)
+
+    Returns
+    -------
+    str
+        Its resolved path
+    """
+    try:
+        st = os.stat(folder)
+    except OSError:  # (missing: not cached)
+        return os.path.realpath(folder)
+    ident = st.st_dev, st.st_ino
+    now = time.monotonic()
+    with _datasets_lock:
+        hit = _real_dirs.get(folder)
+        if hit is not None:
+            if hit[:2] == ident and now - hit[3] < _REAL_DIR_TTL:
+                _real_dirs.move_to_end(folder)
+                if hit[2] == folder:  # (no link on its path)
+                    return hit[2]
+            else:
+                del _real_dirs[folder]
+                hit = None
+        generation = _generation
+    if hit is not None:
+        # (reached through a link: the resolved folder must still be the
+        # one cached, not another folder that reuses its inode number)
+        try:
+            found = os.stat(hit[2])
+        except OSError:
+            found = None
+        if found is not None and (found.st_dev, found.st_ino) == ident:
+            return hit[2]
+        _forget_real_dir(folder)
+    real = os.path.realpath(folder)
+    if not st.st_ino:
+        return real
+    try:
+        found = os.stat(real)
+    except OSError:
+        return real
+    if (found.st_dev, found.st_ino) != ident:  # (changed meanwhile)
+        return real
+    with _datasets_lock:
+        if generation == _generation:
+            _real_dirs[folder] = (*ident, real, now)
+            _real_dirs.move_to_end(folder)
+            while len(_real_dirs) > _REAL_DIR_CACHE_SIZE:
+                _real_dirs.popitem(last=False)
+    return real
+
+
+def _forget_real_dir(folder: str) -> None:
+    """Drop the resolved path of a folder (`_real_dir`)."""
+    with _datasets_lock:
+        _real_dirs.pop(folder, None)
+
+
+def _plan_of(folder: str) -> _Plan | None:
+    """
+    Dataset of a resolved folder, with its lock-key prefix and lock folder.
+
+    The dataset is the nearest ancestor-or-self of the folder with a
+    state folder; a hit is cached (`_datasets`), a miss is not.
+    """
     with _datasets_lock:
         found = _datasets.get(folder)
         if found is not None:
             _datasets.move_to_end(folder)
             return found
         generation = _generation
-    for parent in (folder, *folder.parents):
+    real = Path(folder)
+    for parent in (real, *real.parents):
         if _is_state_dir(parent):
-            found = parent
+            dataset = parent
             break
     else:
         return None
+    relative = real.relative_to(dataset).as_posix()
+    found = (
+        dataset,
+        "" if relative == "." else relative + "/",
+        str(dataset / STATE_DIR / LOCKS_DIR),
+    )
     with _datasets_lock:
         # (not if `forget_datasets` ran meanwhile: a nearer state folder
         # may have appeared)
@@ -454,6 +592,12 @@ def _dataset_of(folder: Path) -> Path | None:
             while len(_datasets) > _DATASET_CACHE_SIZE:
                 _datasets.popitem(last=False)
     return found
+
+
+def _dataset_of(folder: Path) -> Path | None:
+    """Nearest ancestor-or-self of a resolved folder with a state folder."""
+    found = _plan_of(str(folder))
+    return None if found is None else found[0]
 
 
 def find_dataset(path: str | os.PathLike) -> Path | None:
@@ -540,6 +684,38 @@ def lock_file(path: str | os.PathLike) -> tuple[Path, Path | None]:
     dataset : Path | None
         The dataset that contains `path`, if any
     """
+    lockfile, dataset = _lock_path(path)
+    return Path(lockfile), dataset
+
+
+def _lock_path(path: str | os.PathLike) -> tuple[str, Path | None]:
+    """
+    `lock_file`, on strings: the path of the lock file, and the dataset.
+
+    The same lock file as `_lock_file_reference` (pathlib), from the
+    cached `_Plan` of the resolved folder of `path`: its lock key is the
+    plan's prefix and the name of `path`.
+    """
+    folder, name = _real_parent(path)
+    if not name or (_WINDOWS and ":" in name):
+        # (pathlib's rules: a root, a name read as a drive)
+        lockfile, dataset = _lock_file_reference(path)
+        return str(lockfile), dataset
+    found = _plan_of(folder)
+    if found is not None:
+        dataset, prefix, lock_dir = found
+        digest = hashlib.sha256(_normalise(prefix + name).encode()).hexdigest()
+        return os.path.join(lock_dir, digest[:2], f"{digest}.lock"), dataset
+    # (outside any dataset: as `_lock_file_reference`)
+    key = str(Path(folder) / name)
+    digest = hashlib.sha256(_normalise(key).encode()).hexdigest()
+    return str(_local_dir() / digest[:2] / f"{digest}.lock"), None
+
+
+def _lock_file_reference(
+    path: str | os.PathLike,
+) -> tuple[Path, Path | None]:
+    """`lock_file` on paths (pathlib): the reference of `_lock_path`."""
     real = _real(path)
     dataset = _dataset_of(real.parent)
     if dataset is not None:
@@ -577,6 +753,12 @@ _FLOCK_SIZE = struct.calcsize(_FLOCK + "0q")
 # where it cannot be read while it is locked exclusively; the signature
 # is written after a newline everywhere, and read from byte 1 there
 _SIGNATURE_AT = 1 if _WINDOWS else 0
+# Size of the signature, padded with newlines (that readers strip): each
+# writer overwrites the previous one in place. Truncating the lock file at
+# every hold, then writing it again, cost about 0.2 ms of wall time a lock
+# on ext4 (issue #77); only a longer content (the signature of an earlier
+# version, or of a long host name) is truncated
+_SIGNATURE_SIZE = 128
 
 
 def _describe(error: OSError) -> str:
@@ -832,8 +1014,20 @@ def _path_id(path: str) -> tuple[int, int]:
 
 
 def _alias_key(path: str) -> str:
-    """Return the resolved path, NFC-normalised and casefolded."""
-    return unicodedata.normalize("NFC", os.path.realpath(path)).casefold()
+    """
+    Return the resolved path, NFC-normalised and casefolded.
+
+    Its folder is resolved through `_real_dir` (cached), and the lock
+    file itself only if it is a symbolic link (`os.lstat`).
+    """
+    head, tail = os.path.split(os.path.abspath(path))
+    real = os.path.join(_real_dir(head), tail)
+    try:
+        if stat.S_ISLNK(os.lstat(real).st_mode):
+            real = os.path.realpath(path)
+    except OSError:
+        real = os.path.realpath(path)
+    return unicodedata.normalize("NFC", real).casefold()
 
 
 def _ident(fd: int, path: str) -> tuple | None:
@@ -850,13 +1044,14 @@ def _ident(fd: int, path: str) -> tuple | None:
     return dev, ino, _alias_key(path)
 
 
-def _open_lockfile(path: Path) -> tuple[int, bool]:
+def _open_lockfile(path: str | os.PathLike) -> tuple[int, bool]:
     """
     Open (and create) a lock file: (descriptor, writable).
 
     Read-only where it cannot be written for lack of permission
     (EACCES, EPERM, EROFS: enough for a reader). Its folder is created
-    first; a folder removed meanwhile is retried.
+    only if it is missing (`FileNotFoundError`), then the lock file is
+    opened again; a folder removed meanwhile is retried.
 
     Raises
     ------
@@ -867,11 +1062,12 @@ def _open_lockfile(path: Path) -> tuple[int, bool]:
     attempt = 0
     while True:
         try:
-            path.parent.mkdir(parents=True, exist_ok=True)
+            if attempt:
+                os.makedirs(os.path.dirname(path), exist_ok=True)
             return os.open(path, os.O_RDWR | os.O_CREAT | flags, 0o666), True
         except FileNotFoundError:
             attempt += 1
-            if attempt >= 3:
+            if attempt > _OPEN_ATTEMPTS:
                 raise
         except OSError as e:
             if e.errno not in _READ_ONLY:
@@ -881,6 +1077,15 @@ def _open_lockfile(path: Path) -> tuple[int, bool]:
 
 # errno of a lock file (or its folder) that this user cannot write
 _READ_ONLY = (errno.EACCES, errno.EPERM, errno.EROFS)
+# Attempts to create the folder of a lock file and open it (a folder
+# removed meanwhile, by hand, is created again)
+_OPEN_ATTEMPTS = 3
+
+
+@functools.lru_cache(maxsize=1)
+def _host() -> str:
+    """Name of this machine, in the signature of a writer (cached)."""
+    return socket.gethostname()
 
 
 def _touch(fd: int) -> None:
@@ -996,6 +1201,7 @@ def _after_fork() -> None:  # pragma: no cover
     _registry_lock = threading.Lock()
     _datasets_lock = threading.Lock()
     _datasets.clear()
+    _real_dirs.clear()
 
 
 if hasattr(os, "register_at_fork"):
@@ -1106,15 +1312,16 @@ class FileLock:
         deadline = time.monotonic() + timeout
         if self._lockfile is not None:
             lockfile = self._lockfile
+            path = str(lockfile)
         else:
-            lockfile, dataset = lock_file(self.path)
+            path, dataset = _lock_path(self.path)
             if dataset is None:
                 try:
                     _private(_local_dir())
                 except OSError as e:
                     return self._unlocked(f"no local lock folder ({e})")
+            lockfile = Path(path)
         self.lockfile = lockfile
-        path = str(lockfile)
         stale = 0  # retirements of this thread's own
         while True:  # verification (others: not counted)
             entry = self._join(path, deadline, timeout)
@@ -1128,6 +1335,8 @@ class FileLock:
                 raise
             if took is _STALE:
                 self._leave(entry)
+                # (its folder may have been replaced too)
+                _forget_real_dir(os.path.dirname(os.path.abspath(path)))
                 stale += 1
                 if stale < _ROUNDS - 1:
                     lg.debug(f"{lockfile} was replaced: locking it again")
@@ -1203,7 +1412,7 @@ class FileLock:
                 continue
             # (no lock held: opening, creating and `fstat` are I/O)
             try:
-                fd, writable = _open_lockfile(Path(path))
+                fd, writable = _open_lockfile(path)
             except OSError as e:
                 if self.exclusive:
                     raise LockError(
@@ -1309,9 +1518,11 @@ class FileLock:
                             with _registry_lock:
                                 entry.retired = True
                         return _STALE
-                    _touch(entry.fd)
                     if self.exclusive and self._sign_it:
                         self._sign(entry)
+                    # (after the signature, which refreshes mtime and
+                    # ctime but not atime: cleaners that go by atime)
+                    _touch(entry.fd)
                 finally:
                     entry.busy = False
                     entry.cond.notify_all()
@@ -1426,12 +1637,20 @@ class FileLock:
 
     @staticmethod
     def _sign(entry: _Entry) -> None:
-        """Write who holds the exclusive lock in its lock file."""
-        info = f"\npid {os.getpid()} on {socket.gethostname()}\n".encode()
+        """
+        Write who holds the exclusive lock in its lock file.
+
+        In place, padded with newlines to `_SIGNATURE_SIZE` bytes: the
+        lock file is truncated only if it is longer (an older signature),
+        not at every hold (see `_SIGNATURE_SIZE`).
+        """
+        info = f"\npid {os.getpid()} on {_host()}\n".encode()
+        info = info.ljust(_SIGNATURE_SIZE, b"\n")
         try:
             os.lseek(entry.fd, 0, os.SEEK_SET)
-            os.ftruncate(entry.fd, 0)
             os.write(entry.fd, info)
+            if os.fstat(entry.fd).st_size > len(info):
+                os.ftruncate(entry.fd, len(info))
         except OSError:
             pass
 
