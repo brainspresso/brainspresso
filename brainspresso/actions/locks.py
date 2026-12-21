@@ -49,13 +49,30 @@ later is seen). `forget_datasets` (called by `Layout.ensure_state` when
 it creates a state folder) drops the cache, for a state folder created
 inside a dataset that is already cached (a site of a "sites" layout).
 
+Cost of a lock (issue #77): an acquisition makes no `realpath` call once
+the folders it uses are known. The resolved path of each folder is
+cached (`_real_dir`), and each hit is checked by one `os.stat` of the
+folder (its (st_dev, st_ino)): a link retargeted, or a folder replaced
+by a link or another folder, is resolved again; a folder that does not
+exist yet is not cached. With it, the dataset of a folder is cached as
+a plan (the dataset, the prefix of the lock keys of its files, its lock
+folder: hits only), from which the lock file is computed on strings
+(`_lock_path`; the pathlib reference `_lock_file_reference` gives the
+same lock file). Both caches are dropped by `forget_datasets` and in a
+forked child. The folder of a lock file is created only when the lock
+file cannot be opened for lack of it, and the signature of a writer is
+written in place (see below).
+
 A **reader** holds a *shared* lock (any number of readers at once), a
 **writer** an *exclusive* lock (no reader and no other writer).
 Acquisition waits, polling with a growing delay, up to a timeout
 (`DEFAULT_TIMEOUT`, or `$BRAINSPRESSO_LOCK_TIMEOUT` in seconds, or the
 `timeout` argument), then raises `LockTimeout`, whose message names the
 file and what holds it (readers or a writer, with the process id and
-host of a writer, which it writes in the lock file once it holds it).
+host of a writer, which it writes in the lock file once it holds it:
+"pid N on host" between newlines, padded with newlines to 128 bytes and
+written over the previous one, the lock file being truncated only if it
+is longer).
 
 Design: two layers
 ------------------
@@ -71,7 +88,9 @@ of one file raises `LockError` at once instead of deadlocking).
   which would merge `/d/DS` and `/d/ds` on a case-sensitive
   filesystem) and by identity, `(st_dev, st_ino, alias key)` from
   `fstat` of a descriptor already held (never from `stat` of a path),
-  the alias key being the resolved path, NFC-normalised and casefolded.
+  the alias key being the resolved path, NFC-normalised and casefolded
+  (its folder resolved through the cache of `_real_dir`, the lock file
+  itself only if `lstat` shows a link).
   So two spellings of one lock file share one entry: a symbolic link
   resolves through `realpath`, a case alias (macOS, Windows) through
   the casefolding; two distinct files never merge, even with equal
@@ -193,8 +212,15 @@ Limitations
   the exclusion between processes (in the process, its holders keep
   excluding each other; the next OS acquisition retires the entry).
   Temporary-file cleaners: each OS acquisition refreshes the times of
-  the lock file, but a lock held longer than the cleaning age can still
-  be split.
+  the lock file (a writer's signature, else `utime`), but a lock held
+  longer than the cleaning age can still be split.
+* The cache of resolved folders does not see a folder moved and then
+  linked back from its old path (the link leads to the same inode), nor
+  an inode number reused, while a command runs: until `forget_datasets`
+  or the next command, its files keep the lock files of the old path
+  (another process may lock them through others: restructuring a
+  dataset while a command uses it is not supported), and a lock folder
+  so moved keeps its old alias key (in-process merging of spellings).
 * Lock files accumulate (one per file ever locked). Deleting the
   `locks/` folder is safe only while no brainspresso process uses the
   dataset.
