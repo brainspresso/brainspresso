@@ -214,7 +214,7 @@ Limitations
   the exclusion between processes (in the process, its holders keep
   excluding each other; the next OS acquisition retires the entry).
   Temporary-file cleaners: each OS acquisition refreshes the times of
-  the lock file (a writer's signature, else `utime`), but a lock held
+  the lock file (`utime`, after a writer's signature), but a lock held
   longer than the cleaning age can still be split.
 * The cache of resolved folders does not see a folder moved and then
   linked back from its old path (the link leads to the same inode)
@@ -1512,11 +1512,11 @@ class FileLock:
                             with _registry_lock:
                                 entry.retired = True
                         return _STALE
-                    # (a signature refreshes the times of the lock file)
-                    if not (
-                        self.exclusive and self._sign_it and self._sign(entry)
-                    ):
-                        _touch(entry.fd)
+                    if self.exclusive and self._sign_it:
+                        self._sign(entry)
+                    # (after the signature, which refreshes mtime and
+                    # ctime but not atime: cleaners that go by atime)
+                    _touch(entry.fd)
                 finally:
                     entry.busy = False
                     entry.cond.notify_all()
@@ -1630,14 +1630,13 @@ class FileLock:
             delay = min(2 * delay, _MAX_DELAY)
 
     @staticmethod
-    def _sign(entry: _Entry) -> bool:
+    def _sign(entry: _Entry) -> None:
         """
         Write who holds the exclusive lock in its lock file.
 
         In place, padded with newlines to `_SIGNATURE_SIZE` bytes: the
         lock file is truncated only if it is longer (an older signature),
-        not at every hold (see `_SIGNATURE_SIZE`). Returns whether it was
-        written (which also refreshes the times of the lock file).
+        not at every hold (see `_SIGNATURE_SIZE`).
         """
         info = f"\npid {os.getpid()} on {_host()}\n".encode()
         info = info.ljust(_SIGNATURE_SIZE, b"\n")
@@ -1647,8 +1646,7 @@ class FileLock:
             if os.fstat(entry.fd).st_size > len(info):
                 os.ftruncate(entry.fd, len(info))
         except OSError:
-            return False
-        return True
+            pass
 
     def _os_holder(self, entry: _Entry) -> str:
         """Describe what holds an OS lock that this process lacks."""

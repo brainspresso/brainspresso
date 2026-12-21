@@ -268,8 +268,8 @@ def test_signature_of_a_long_host_name_is_not_cut(tmp_path, monkeypatch):
 
 
 def test_writer_hold_writes_once_without_truncation(tmp_path, monkeypatch):
-    """A signed hold: no `ftruncate`, no `utime` (the write refreshes
-    the times of the lock file); readers and `sign=False` still touch."""
+    """A signed hold: no `ftruncate`, then `utime` (the write refreshes
+    mtime, not atime); readers and `sign=False` touch only."""
     path = dataset(tmp_path / "DS") / "x.nii"
     with FileLock(path, exclusive=True):  # (the lock file exists)
         pass
@@ -283,13 +283,35 @@ def test_writer_hold_writes_once_without_truncation(tmp_path, monkeypatch):
         monkeypatch.setattr(os, "supports_fd", {*os.supports_fd, os.utime})
     with FileLock(path, exclusive=True):
         pass
-    assert calls == ["write"]
+    assert calls == ["write"] + ["utime"] * touches
     assert os.stat(lockfile).st_mtime > 1000
     for kwargs in ({}, {"exclusive": True, "sign": False}):
         calls.clear()
         with FileLock(path, **kwargs):
             pass
         assert calls == ["utime"] * touches
+
+
+@pytest.mark.skipif(
+    os.utime not in os.supports_fd, reason="no `utime` of a descriptor"
+)
+@pytest.mark.parametrize("first", [False, True], ids=["new", "signed"])
+def test_writer_hold_refreshes_atime(tmp_path, first):
+    """Temporary-file cleaners that go by atime (tmpwatch, tmpreaper):
+    a writer-only lock file in the local lock folder must look used."""
+    path = tmp_path / "outside" / "x.nii"  # (local lock folder)
+    lockfile = lock_file(path)[0]
+    lockfile.parent.mkdir(parents=True)
+    lockfile.write_bytes(b"")
+    if first:  # (signed once: the next hold writes in place)
+        with FileLock(path, exclusive=True):
+            pass
+    os.utime(lockfile, (1000, 1000))
+    if os.stat(lockfile).st_atime != 1000:
+        pytest.skip("the filesystem does not keep atime")
+    with FileLock(path, exclusive=True):
+        assert os.stat(lockfile).st_atime > 1000
+        assert os.stat(lockfile).st_mtime > 1000
 
 
 def test_host_name_is_cached_not_the_pid(tmp_path, monkeypatch):

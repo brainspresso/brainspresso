@@ -1431,10 +1431,11 @@ layer in 2b-iv):
   file is created only when opening it fails with ENOENT. A writer's
   signature ("pid N on host") is padded with newlines to 128 bytes and
   written over the previous one (the lock file is truncated only if
-  longer: truncating at every hold cost about 0.2 ms on ext4), and
-  replaces the `utime` of its acquisition. Lock files keep their names:
-  earlier commits and this one exclude each other on all platforms.
-  Not handled
+  longer: truncating at every hold cost about 0.2 ms on ext4); the
+  `utime` of its acquisition follows it (the write refreshes mtime and
+  ctime, not the atime that cleaners such as `tmpwatch` go by). Lock
+  files keep their names: earlier commits and this one exclude each
+  other on all platforms. Not handled
   (documented in `actions/locks.py`): a per-process primitive plus an
   identity split (two mounts of one export, `st_ino` 0); two lock files
   with equal inodes and paths that differ only by case on a
