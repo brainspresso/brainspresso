@@ -31,6 +31,7 @@ from types import GeneratorType
 from typing import IO, Callable, Generator, Iterable, Iterator, Literal
 
 from brainspresso.actions.file import File, Files
+from brainspresso.actions.locks import _real_dir
 from brainspresso.utils.digests import get_digest, sort_digests
 
 lg = getLogger(__name__)
@@ -781,7 +782,7 @@ def _same_file_key(path: FilenameLike) -> str:
     """Absolute path, with the links of its folder resolved (as locks)."""
     path = os.path.abspath(path)
     folder, name = os.path.split(path)
-    return os.path.join(os.path.realpath(folder), name)
+    return os.path.join(_real_dir(folder), name)
 
 
 # `_should_overwrite`: write to a temporary file, keep it if different

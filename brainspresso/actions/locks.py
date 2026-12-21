@@ -213,6 +213,7 @@ import functools
 import hashlib
 import os
 import socket
+import stat
 import struct
 import sys
 import tempfile
@@ -354,8 +355,8 @@ def lock_timeout(timeout: float | None = None) -> float:
 
 def _real(path: str | os.PathLike) -> Path:
     """Absolute path, with the symbolic links of its folder resolved."""
-    path = Path(os.path.abspath(path))
-    return Path(os.path.realpath(path.parent)) / path.name
+    head, tail = os.path.split(os.path.abspath(path))
+    return Path(_real_dir(head)) / tail
 
 
 def is_state_folder(folder: str | os.PathLike) -> bool:
@@ -422,13 +423,77 @@ _datasets_lock = threading.Lock()
 
 _generation = 0
 
+# Resolved folders (`_real_dir`), under `_datasets_lock` too: absolute
+# folder, as given -> (st_dev, st_ino, `os.path.realpath` of it). Each hit
+# is checked with one `os.stat` of the folder, which follows the links of
+# its path: a link retargeted, or a folder replaced by a link (or by
+# another folder), gives another (st_dev, st_ino), and the folder is
+# resolved again. Only folders that exist are cached (not one without an
+# inode number), and only if `os.stat` of the resolved path gives the
+# same (st_dev, st_ino). Not seen: a folder moved and linked back, or an
+# inode number reused, while a command runs.
+_REAL_DIR_CACHE_SIZE = 4096
+_real_dirs: "OrderedDict[str, tuple[int, int, str]]" = OrderedDict()
+
 
 def forget_datasets() -> None:
     """Forget the cached dataset of every folder (`find_dataset`)."""
     global _generation
     with _datasets_lock:
         _datasets.clear()
+        _real_dirs.clear()
         _generation += 1
+
+
+def _real_dir(folder: str) -> str:
+    """
+    `os.path.realpath` of an absolute folder, cached (see `_real_dirs`).
+
+    Parameters
+    ----------
+    folder : str
+        Absolute, normalised path of a folder (need not exist)
+
+    Returns
+    -------
+    str
+        Its resolved path
+    """
+    try:
+        st = os.stat(folder)
+    except OSError:  # (missing: not cached)
+        return os.path.realpath(folder)
+    ident = st.st_dev, st.st_ino
+    with _datasets_lock:
+        hit = _real_dirs.get(folder)
+        if hit is not None:
+            if hit[:2] == ident:
+                _real_dirs.move_to_end(folder)
+                return hit[2]
+            del _real_dirs[folder]
+        generation = _generation
+    real = os.path.realpath(folder)
+    if not st.st_ino:
+        return real
+    try:
+        found = os.stat(real)
+    except OSError:
+        return real
+    if (found.st_dev, found.st_ino) != ident:  # (changed meanwhile)
+        return real
+    with _datasets_lock:
+        if generation == _generation:
+            _real_dirs[folder] = (*ident, real)
+            _real_dirs.move_to_end(folder)
+            while len(_real_dirs) > _REAL_DIR_CACHE_SIZE:
+                _real_dirs.popitem(last=False)
+    return real
+
+
+def _forget_real_dir(folder: str) -> None:
+    """Drop the resolved path of a folder (`_real_dir`)."""
+    with _datasets_lock:
+        _real_dirs.pop(folder, None)
 
 
 def _dataset_of(folder: Path) -> Path | None:
@@ -838,8 +903,20 @@ def _path_id(path: str) -> tuple[int, int]:
 
 
 def _alias_key(path: str) -> str:
-    """Return the resolved path, NFC-normalised and casefolded."""
-    return unicodedata.normalize("NFC", os.path.realpath(path)).casefold()
+    """
+    Return the resolved path, NFC-normalised and casefolded.
+
+    Its folder is resolved through `_real_dir` (cached), and the lock
+    file itself only if it is a symbolic link (`os.lstat`).
+    """
+    head, tail = os.path.split(os.path.abspath(path))
+    real = os.path.join(_real_dir(head), tail)
+    try:
+        if stat.S_ISLNK(os.lstat(real).st_mode):
+            real = os.path.realpath(path)
+    except OSError:
+        real = os.path.realpath(path)
+    return unicodedata.normalize("NFC", real).casefold()
 
 
 def _ident(fd: int, path: str) -> tuple | None:
@@ -1013,6 +1090,7 @@ def _after_fork() -> None:  # pragma: no cover
     _registry_lock = threading.Lock()
     _datasets_lock = threading.Lock()
     _datasets.clear()
+    _real_dirs.clear()
 
 
 if hasattr(os, "register_at_fork"):
@@ -1145,6 +1223,8 @@ class FileLock:
                 raise
             if took is _STALE:
                 self._leave(entry)
+                # (its folder may have been replaced too)
+                _forget_real_dir(os.path.dirname(os.path.abspath(path)))
                 stale += 1
                 if stale < _ROUNDS - 1:
                     lg.debug(f"{lockfile} was replaced: locking it again")

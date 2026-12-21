@@ -5,14 +5,21 @@ skip, and that the shortcuts keep the lock file and the exclusion.
 * the folder of a lock file is created only when it is missing;
 * the signature of a writer is written in place, padded, without
   truncating the lock file at every hold;
+* resolved folders are cached (`_real_dir`), each hit checked by
+  `os.stat`: a link retargeted, a folder created or replaced later, is
+  resolved again;
 """
 
 import errno
 import multiprocessing
 import os
+import shutil
 import socket
 import subprocess
 import sys
+import threading
+import time
+import unicodedata
 from pathlib import Path
 
 import pytest
@@ -317,3 +324,285 @@ def test_forked_child_signs_with_its_own_pid(tmp_path):
     assert lockfile.read_bytes().decode().strip() == (
         f"pid {pid} on {socket.gethostname()}"
     )
+
+
+# ----------------------------------------------------------------------
+#   Resolved folders: cached, each hit checked by `os.stat`
+# ----------------------------------------------------------------------
+
+
+def resolved_key(path) -> str:
+    """The alias key as it was, without cache: `realpath` of it all."""
+    return unicodedata.normalize("NFC", os.path.realpath(path)).casefold()
+
+
+def retarget_and_hold(link, target, path, held, release):
+    """(In another process) point `link` at `target`, hold `path`."""
+    tmp = Path(f"{link}.new")
+    tmp.symlink_to(target, target_is_directory=True)
+    os.replace(tmp, link)
+    with FileLock(path, exclusive=True, timeout=SOON):
+        held.set()
+        release.wait(SOON)
+
+
+@pytest.mark.skipif(WINDOWS, reason="a link to a folder is not replaced")
+def test_link_retargeted_by_another_process(tmp_path):
+    a, b = dataset(tmp_path / "A"), dataset(tmp_path / "B")
+    link = tmp_path / "link"
+    link.symlink_to(a, target_is_directory=True)
+    # (this process resolved and cached the link: to A)
+    with FileLock(link / "x.nii", exclusive=True) as lock:
+        assert lock.lockfile.is_relative_to(a)
+    assert str(link) in locks._real_dirs
+    held, release = SPAWN.Event(), SPAWN.Event()
+    proc = SPAWN.Process(
+        target=retarget_and_hold,
+        args=(link, b, b / "x.nii", held, release),
+    )
+    proc.start()
+    try:
+        assert held.wait(SOON)
+        # the link names B now: its lock file, held by the other process
+        lockfile, found = lock_file(link / "x.nii")
+        assert found == b and lockfile.is_relative_to(b)
+        with pytest.raises(LockTimeout):
+            FileLock(link / "x.nii", timeout=0.2).acquire()
+        with FileLock(a / "x.nii", exclusive=True, timeout=0) as lock:
+            assert lock.locked
+    finally:
+        release.set()
+        proc.join(SOON)
+    assert proc.exitcode == 0
+
+
+def test_folder_created_after_the_first_lock(tmp_path):
+    ds, other = dataset(tmp_path / "DS"), dataset(tmp_path / "OTHER")
+    folder = ds / "sub-01"
+    # (missing: resolved, not cached)
+    assert lock_file(folder / "x.nii")[0].is_relative_to(ds)
+    with FileLock(folder / "x.nii", exclusive=True):
+        pass
+    assert str(folder) not in locks._real_dirs
+    # created later, as a link to another dataset
+    folder.symlink_to(other, target_is_directory=True)
+    with FileLock(folder / "x.nii", exclusive=True) as lock:
+        assert lock.lockfile.is_relative_to(other)
+        assert not other_process_gets(other / "x.nii")
+    # then a real folder in its place: resolved again
+    folder.unlink()
+    folder.mkdir()
+    assert lock_file(folder / "x.nii")[0].is_relative_to(ds)
+    assert locks._real_dirs[str(folder)][2] == os.path.realpath(folder)
+
+
+def test_lock_folder_swapped_for_a_link(tmp_path):
+    path = dataset(tmp_path / "DS") / "x.nii"
+    with FileLock(path, exclusive=True) as lock:
+        lockfile = lock.lockfile
+        assert entry_ident(lock)[2] == resolved_key(lockfile)
+    folder = lockfile.parent
+    assert str(folder) in locks._real_dirs
+    # `locks/xx/` replaced by a link to a copy (another folder)
+    copy = tmp_path / "copy"
+    shutil.copytree(folder, copy)
+    shutil.rmtree(folder)
+    folder.symlink_to(copy, target_is_directory=True)
+    with FileLock(path, exclusive=True) as lock:
+        assert entry_ident(lock)[2] == resolved_key(lockfile)
+        assert resolved_key(lockfile).startswith(resolved_key(copy))
+        assert not other_process_gets(path, exclusive=False)
+    assert locks._real_dirs[str(folder)][2] == os.path.realpath(copy)
+
+
+def test_limitation_folder_moved_and_linked_back(tmp_path):
+    """
+    The accepted limitation (`_real_dirs`): a folder moved, then a link
+    to it in its place, keeps its (st_dev, st_ino), so its cached
+    resolved path. Only the alias key (in-process merging of spellings)
+    is stale: the lock file is opened by its path, so the exclusion
+    between processes holds.
+    """
+    path = dataset(tmp_path / "DS") / "x.nii"
+    with FileLock(path, exclusive=True) as lock:
+        lockfile = lock.lockfile
+    folder, moved = lockfile.parent, tmp_path / "moved"
+    folder.rename(moved)
+    folder.symlink_to(moved, target_is_directory=True)
+    with FileLock(path, exclusive=True) as lock:
+        assert entry_ident(lock)[2] == resolved_key(folder.parent) + (
+            os.sep + folder.name + os.sep + lockfile.name
+        )  # (stale: not that of `moved`)
+        assert not other_process_gets(path, exclusive=False)
+        # (the file it locks is the moved one)
+        assert entry_ident(lock)[:2] == locks._path_id(moved / lockfile.name)
+    forget_datasets()  # (a new command resolves it again)
+    with FileLock(path) as lock:
+        assert entry_ident(lock)[2] == resolved_key(lockfile)
+
+
+def test_lock_file_that_is_a_link(tmp_path):
+    path = dataset(tmp_path / "DS") / "x.nii"
+    lockfile = lock_file(path)[0]
+    lockfile.parent.mkdir(parents=True)
+    target = tmp_path / "elsewhere.lock"
+    target.write_bytes(b"")
+    lockfile.symlink_to(target)
+    with FileLock(path, exclusive=True) as lock:
+        assert entry_ident(lock)[2] == resolved_key(target)
+        assert not other_process_gets(path, exclusive=False)
+    assert locks._alias_key(str(lockfile)) == resolved_key(lockfile)
+
+
+def entry_ident(lock):
+    return lock._entry.ident
+
+
+def test_alias_key_is_that_of_realpath(tmp_path):
+    ds = dataset(tmp_path / "DS")
+    (tmp_path / "link").symlink_to(ds, target_is_directory=True)
+    for path in (
+        ds / "x.lock",
+        tmp_path / "link" / "x.lock",
+        tmp_path / "link" / "missing" / "x.lock",
+        tmp_path / "link" / "sub" / ".." / "x.lock",
+        tmp_path / "DS" / "Ünïcode.lock",
+    ):
+        for _ in range(2):  # (cold, then cached)
+            assert locks._alias_key(str(path)) == resolved_key(path)
+
+
+def test_stale_lock_file_drops_its_folder(tmp_path, monkeypatch):
+    if WINDOWS:  # (no verification on Windows)
+        return
+    path = dataset(tmp_path / "DS") / "x.nii"
+    with FileLock(path):
+        pass
+    folder = str(lock_file(path)[0].parent)
+    assert folder in locks._real_dirs
+    path_id, dropped = locks._path_id, []
+    forget = locks._forget_real_dir
+
+    def stale_once(p):
+        if not dropped:
+            return (0, 0)
+        return path_id(p)
+
+    monkeypatch.setattr(locks, "_path_id", stale_once)
+    monkeypatch.setattr(
+        locks, "_forget_real_dir", lambda f: dropped.append(f) or forget(f)
+    )
+    with FileLock(path, exclusive=True) as lock:
+        assert lock.locked
+    assert dropped == [folder]
+
+
+def test_forget_datasets_drops_resolved_folders(tmp_path):
+    path = dataset(tmp_path / "DS") / "sub-01" / "x.nii"
+    path.parent.mkdir()
+    with FileLock(path):
+        pass
+    assert locks._real_dirs
+    forget_datasets()
+    assert not locks._real_dirs
+
+
+@pytest.mark.skipif(not hasattr(os, "fork"), reason="no fork on Windows")
+@pytest.mark.filterwarnings("ignore::DeprecationWarning")
+def test_forked_child_starts_without_resolved_folders(tmp_path):
+    path = dataset(tmp_path / "DS") / "sub-01" / "x.nii"
+    path.parent.mkdir()
+    with FileLock(path):
+        pass
+    assert locks._real_dirs
+    pid = os.fork()
+    if pid == 0:  # pragma: no cover (child)
+        try:
+            empty = not locks._real_dirs and not locks._datasets
+            with FileLock(path, exclusive=True, timeout=5):
+                pass
+            os._exit(0 if empty else 1)
+        except BaseException:  # noqa
+            os._exit(2)
+    _, status = os.waitpid(pid, 0)
+    assert os.waitstatus_to_exitcode(status) == 0
+
+
+def test_resolved_folders_are_bounded(tmp_path, monkeypatch):
+    monkeypatch.setattr(locks, "_REAL_DIR_CACHE_SIZE", 3)
+    ds = dataset(tmp_path / "DS")
+    for i in range(6):
+        (ds / f"sub-{i}").mkdir()
+        with FileLock(ds / f"sub-{i}" / "x.nii"):
+            pass
+    assert len(locks._real_dirs) == 3
+
+
+def test_warm_locks_call_realpath_nowhere(tmp_path, monkeypatch):
+    """
+    Regression guard: once the folders of the files and of their lock
+    files are resolved, an acquisition calls neither `os.path.realpath`
+    nor any filesystem function under the module's locks.
+    """
+    ds = dataset(tmp_path / "DS")
+    folder = ds / "rawbids" / "sub-01" / "func"
+    folder.mkdir(parents=True)
+    paths = [folder / f"sub-01_run-{i}_bold.json" for i in range(40)]
+
+    def hold_all():
+        for path in paths:
+            with FileLock(path.with_name(path.name + ".download"), True, 0):
+                with FileLock(path, exclusive=True):
+                    pass
+            with FileLock(path):
+                pass
+
+    hold_all()  # (cold)
+    calls = []
+
+    def guard(name, fn):
+        def wrapper(*args, **kwargs):
+            calls.append(name)
+            assert not locks._registry_lock.locked(), name
+            assert not locks._datasets_lock.locked(), name
+            return fn(*args, **kwargs)
+
+        return wrapper
+
+    for name in ("stat", "lstat", "listdir", "mkdir", "open"):
+        monkeypatch.setattr(os, name, guard(name, getattr(os, name)))
+    monkeypatch.setattr(
+        os.path, "realpath", guard("realpath", os.path.realpath)
+    )
+    hold_all()
+    assert "realpath" not in calls
+    assert "listdir" not in calls and "mkdir" not in calls
+    # per acquisition: the folder of the file and of its lock file (one
+    # `stat` each), the lock file (`lstat`, then a verification `stat`)
+    assert calls.count("open") == 3 * len(paths)
+    assert calls.count("stat") == (2 if WINDOWS else 3) * 3 * len(paths)
+    assert calls.count("lstat") == 3 * len(paths)
+
+
+def test_threads_resolving_one_folder(tmp_path):
+    ds = dataset(tmp_path / "DS")
+    folder = ds / "sub-01"
+    folder.mkdir()
+    barrier, errors = threading.Barrier(8), []
+
+    def work(k):
+        try:
+            barrier.wait(SOON)
+            for i in range(30):
+                with FileLock(folder / f"x{i % 5}.nii", exclusive=k % 2):
+                    time.sleep(0)
+        except BaseException as e:
+            errors.append(e)
+
+    threads = [threading.Thread(target=work, args=(k,)) for k in range(8)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(SOON)
+    assert not errors
+    assert locks._real_dirs[str(folder)][2] == os.path.realpath(folder)
