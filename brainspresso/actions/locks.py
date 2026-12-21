@@ -55,10 +55,11 @@ cached (`_real_dir`), and each hit is checked by one `os.stat` of the
 folder (its (st_dev, st_ino)), and a hit reached through a link by one
 more of its resolved path: a link retargeted, or a folder replaced by a
 link or another folder (even one that reuses the inode number), is
-resolved again; a folder that does not exist yet is not cached. With
-it, the dataset of a folder is cached as a plan (the dataset, the prefix
-of the lock keys of its files, its lock folder: hits only), from which
-the lock file is computed on strings
+resolved again; a folder that does not exist yet is not cached; an
+entry older than `_REAL_DIR_TTL` (2 s) is resolved again. With it,
+the dataset of a folder is cached as a plan (the dataset, the prefix of
+the lock keys of its files, its lock folder: hits only), from which the
+lock file is computed on strings
 (`_lock_path`; the pathlib reference `_lock_file_reference` gives the
 same lock file). Both caches are dropped by `forget_datasets` and in a
 forked child. The folder of a lock file is created only when the lock
@@ -216,9 +217,9 @@ Limitations
   Temporary-file cleaners: each OS acquisition refreshes the times of
   the lock file (`utime`, after a writer's signature), but a lock held
   longer than the cleaning age can still be split.
-* The cache of resolved folders does not see a folder moved and then
-  linked back from its old path (the link leads to the same inode)
-  while a command runs: until `forget_datasets` or the next command,
+* The cache of resolved folders does not see at once a folder moved
+  and then linked back from its old path (the link leads to the same
+  inode): for up to `_REAL_DIR_TTL` (2 s), or until `forget_datasets`,
   its files keep the lock files of the old path (another process may
   lock them through others: restructuring a dataset while a command
   uses it is not supported), and a lock folder so moved keeps its old
@@ -472,10 +473,14 @@ _generation = 0
 # same (st_dev, st_ino). A hit reached through a link (resolved path
 # other than the folder) also checks the resolved path with `os.stat`: a
 # link retargeted to another folder that reuses the inode number of the
-# old one is resolved again. Not seen: a folder moved and linked back
-# while a command runs.
+# old one is resolved again. An entry is resolved again after
+# `_REAL_DIR_TTL` seconds (`time.monotonic`, stored with it): a folder
+# moved and linked back from its old path (same inode) is seen within
+# that time.
 _REAL_DIR_CACHE_SIZE = 4096
-_real_dirs: "OrderedDict[str, tuple[int, int, str]]" = OrderedDict()
+#: Seconds after which a cached resolved folder is resolved again
+_REAL_DIR_TTL = 2.0
+_real_dirs: "OrderedDict[str, tuple[int, int, str, float]]" = OrderedDict()
 
 
 def forget_datasets() -> None:
@@ -506,10 +511,11 @@ def _real_dir(folder: str) -> str:
     except OSError:  # (missing: not cached)
         return os.path.realpath(folder)
     ident = st.st_dev, st.st_ino
+    now = time.monotonic()
     with _datasets_lock:
         hit = _real_dirs.get(folder)
         if hit is not None:
-            if hit[:2] == ident:
+            if hit[:2] == ident and now - hit[3] < _REAL_DIR_TTL:
                 _real_dirs.move_to_end(folder)
                 if hit[2] == folder:  # (no link on its path)
                     return hit[2]
@@ -538,7 +544,7 @@ def _real_dir(folder: str) -> str:
         return real
     with _datasets_lock:
         if generation == _generation:
-            _real_dirs[folder] = (*ident, real)
+            _real_dirs[folder] = (*ident, real, now)
             _real_dirs.move_to_end(folder)
             while len(_real_dirs) > _REAL_DIR_CACHE_SIZE:
                 _real_dirs.popitem(last=False)

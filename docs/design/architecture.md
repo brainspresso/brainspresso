@@ -1418,8 +1418,8 @@ layer in 2b-iv):
   converts (OFD, `lockf`, Windows stacking), else stays exclusive until
   the last reader leaves. Cost of an acquisition (#77): no `realpath`
   once its folders are known. The resolved path of each folder is cached
-  (`_real_dir`, 4096 folders; a folder that does not exist is not
-  cached), each hit checked by one `os.stat` of the folder
+  (`_real_dir`, 4096 folders, 2 s each; a folder that does not exist
+  is not cached), each hit checked by one `os.stat` of the folder
   (`(st_dev, st_ino)`), and a hit reached through a link by one more of
   its resolved path (a retargeted link whose new folder reuses the inode
   number of the old one), and the dataset of a folder is cached as a
@@ -1442,8 +1442,8 @@ layer in 2b-iv):
   case-sensitive filesystem; a lock file or state folder replaced while
   held (split across processes; the next acquisition retires the entry);
   a folder moved and linked back from its old path (same inode) while
-  a command runs (the cache keeps its old resolved path until
-  `forget_datasets` or the next command).
+  a command runs (the cache keeps its old resolved path for up to 2 s,
+  or until `forget_datasets`).
   Across machines: NFSv4, or NFSv3 with `lockd`, share the locks (not
   `nolock` / `local_lock=all` mounts); Lustre with `-o flock`; SMB
   servers enforce `LockFileEx` between Windows clients; CIFS clients

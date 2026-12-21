@@ -7,7 +7,8 @@ skip, and that the shortcuts keep the lock file and the exclusion.
   truncating the lock file at every hold;
 * resolved folders are cached (`_real_dir`), each hit checked by
   `os.stat` (and its resolved path too, through a link): a link
-  retargeted, a folder created or replaced later, is resolved again;
+  retargeted, a folder created or replaced later, is resolved again, and
+  every entry after `_REAL_DIR_TTL`;
 * the lock file is computed on strings (`_lock_path`), from the cached
   plan of the folder of a file: the same lock file as the pathlib
   reference (`_lock_file_reference`), and dataset misses not cached.
@@ -443,6 +444,26 @@ def test_lock_folder_swapped_for_a_link(tmp_path):
     assert locks._real_dirs[str(folder)][2] == os.path.realpath(copy)
 
 
+class Clock:
+    """`locks.time`, with a `monotonic` that the test moves."""
+
+    def __init__(self):
+        self.now = time.monotonic()
+
+    def monotonic(self):
+        return self.now
+
+    def __getattr__(self, name):
+        return getattr(time, name)
+
+
+@pytest.fixture
+def clock(monkeypatch):
+    clock = Clock()
+    monkeypatch.setattr(locks, "time", clock)
+    return clock
+
+
 def fresh_lock_file(path, ds) -> Path:
     """The lock file of `path` in `ds`, all resolved again (no cache)."""
     real = os.path.realpath(path)
@@ -451,13 +472,15 @@ def fresh_lock_file(path, ds) -> Path:
     return ds / STATE_DIR / "locks" / digest[:2] / f"{digest}.lock"
 
 
-def test_limitation_folder_moved_and_linked_back(tmp_path):
+def test_limitation_folder_moved_and_linked_back(tmp_path, clock):
     """
     The accepted limitation (`_real_dirs`): a folder moved, then a link
     to it in its place, keeps its (st_dev, st_ino), so its cached
-    resolved path. Only the alias key (in-process merging of spellings)
-    is stale: the lock file is opened by its path, so the exclusion
-    between processes holds.
+    resolved path, for up to `_REAL_DIR_TTL`. A lock folder: only the
+    alias key (in-process merging of spellings) is stale, the lock file
+    is opened by its path, so the exclusion between processes holds. A
+    data folder: its files keep the lock files of their old path, while
+    a fresh process uses those of the new one, until the entry expires.
     """
     path = dataset(tmp_path / "DS") / "x.nii"
     with FileLock(path, exclusive=True) as lock:
@@ -472,9 +495,46 @@ def test_limitation_folder_moved_and_linked_back(tmp_path):
         assert not other_process_gets(path, exclusive=False)
         # (the file it locks is the moved one)
         assert entry_ident(lock)[:2] == locks._path_id(moved / lockfile.name)
+    clock.now += locks._REAL_DIR_TTL  # (expired: resolved again)
+    with FileLock(path) as lock:
+        assert entry_ident(lock)[2] == resolved_key(lockfile)
     forget_datasets()  # (a new command resolves it again)
     with FileLock(path) as lock:
         assert entry_ident(lock)[2] == resolved_key(lockfile)
+    # a data folder
+    ds = tmp_path / "DS"
+    (ds / "sub-01" / "anat").mkdir(parents=True)
+    (ds / "arch").mkdir()
+    leaf, deep = ds / "sub-01" / "x.json", ds / "sub-01" / "anat" / "y.json"
+    warm = lock_file(leaf)[0], lock_file(deep)[0]
+    assert warm == (fresh_lock_file(leaf, ds), fresh_lock_file(deep, ds))
+    (ds / "sub-01").rename(ds / "arch" / "sub-01")
+    (ds / "sub-01").symlink_to("arch/sub-01", target_is_directory=True)
+    clock.now += locks._REAL_DIR_TTL / 2  # (within the time limit)
+    assert (lock_file(leaf)[0], lock_file(deep)[0]) == warm  # (stale)
+    fresh = fresh_lock_file(leaf, ds), fresh_lock_file(deep, ds)
+    assert fresh[0] != warm[0] and fresh[1] != warm[1]
+    clock.now += locks._REAL_DIR_TTL / 2  # (expired)
+    assert (lock_file(leaf)[0], lock_file(deep)[0]) == fresh
+
+
+def test_resolved_folder_expires(tmp_path, clock, monkeypatch):
+    folder = dataset(tmp_path / "DS") / "sub-01"
+    folder.mkdir()
+    calls = []
+    spy(monkeypatch, os.path, "realpath", calls)
+    for _ in range(3):
+        assert locks._real_dir(str(folder)) == str(folder)
+    assert calls == ["realpath"]
+    clock.now += locks._REAL_DIR_TTL - 0.01
+    locks._real_dir(str(folder))
+    assert calls == ["realpath"]
+    clock.now += 0.01  # (stored at the first call)
+    locks._real_dir(str(folder))
+    assert calls == ["realpath"] * 2
+    assert locks._real_dirs[str(folder)][3] == clock.now
+    locks._real_dir(str(folder))
+    assert calls == ["realpath"] * 2
 
 
 @pytest.mark.skipif(WINDOWS, reason="a link to a folder is not replaced")
