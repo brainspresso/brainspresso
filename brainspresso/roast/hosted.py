@@ -52,11 +52,7 @@ Rules (`docs/design/architecture.md`, §4):
 * `--repair/--no-repair` (default on): recorded per file, in the shard
   config; a roast with the default repairs the files it writes (also
   what a harvest with `--no-repair` placed, under `--if-exists
-  update`). A dataset may opt in to more repairs with markers among its
-  fill-in templates (`fill`): `bids.hosted.TaskNames` (NSD) fills the
-  `TaskName` of task sidecars from their task entity, where no
-  upper-level sidecar gives one (an inherited value is never
-  overridden).
+  update`).
 * Top-level sidecars of the raw dataset that apply to no file of a
   subject tree (same suffix, entities within the file's) are not
   written, and removed if an earlier roast wrote them and they are
@@ -108,7 +104,6 @@ from brainspresso.bids.hosted import (
     DescriptionDefault,
     FillPlan,
     FillTemplate,
-    TaskNames,
     _entities,
     _within,
     is_data,
@@ -132,7 +127,6 @@ from brainspresso.bids.repair import (
     loads,
     read_sibling,
     repair_sidecar,
-    task_name,
 )
 from brainspresso.bids.select import _BIDS, OPTIONAL_FOLDERS, Selection, _place
 from brainspresso.bids.tables import is_trimmable
@@ -661,10 +655,7 @@ def _plan(
         if isinstance(t, DescriptionDefault)
         for k, v in t.content.items()
     }
-    task_names = next((t for t in fill if isinstance(t, TaskNames)), None)
-    fill = [
-        t for t in fill if not isinstance(t, (DescriptionDefault, TaskNames))
-    ]
+    fill = [t for t in fill if not isinstance(t, DescriptionDefault)]
     plans = (
         plan_fill(
             fill,
@@ -698,8 +689,6 @@ def _plan(
         items.append(
             _item(layout, key, target, raw, rel, entry, plan, context)
         )
-    if task_names is not None:
-        _plan_task_names(items, raw, raw_placed, read, task_names)
     # top-level sidecars that describe no file of the dataset are not
     # written, and removed (as orphans) if an earlier roast wrote them
     unused = _unused(items, raw, present, unfetched, existing_only)
@@ -775,52 +764,6 @@ def _plan(
     if existing_only:
         items = [i for i in items if Path(i["target"]).exists()]
     return items, orphans
-
-
-def _plan_task_names(items, raw, placed, read, task_names) -> None:
-    """
-    Mark the sidecars of the raw dataset that take a `TaskName`.
-
-    `TaskNames`: a sidecar of its suffixes takes the label of its task
-    entity, unless a sidecar of an upper level that applies to it (same
-    suffix, entities within its own) gives a `TaskName`, or cannot be
-    read: the inherited value is never overridden. Rendered with
-    `--repair` only (`render`).
-    """
-    suffixes = sorted(task_names.suffixes)
-    parsed = {
-        rel: _entities(PurePosixPath(rel).name)
-        for rel in placed
-        if rel.endswith(".json")
-    }
-
-    def inherited(rel):
-        folder = PurePosixPath(rel).parent.as_posix()
-        entities, suffix, _ = parsed[rel]
-        for other, (keys, other_suffix, _) in parsed.items():
-            level = PurePosixPath(other).parent.as_posix()
-            if (
-                other == rel
-                or other_suffix != suffix
-                or level == folder
-                or not (level == "." or folder.startswith(level + "/"))
-                or not _within(keys, entities)
-            ):
-                continue
-            meta = read(other)
-            if meta is None or "TaskName" in meta:
-                return True
-        return False
-
-    for item in items:
-        rel = item["rel"]
-        if (
-            item["dataset"] == str(raw)
-            and rel in parsed
-            and task_name({}, PurePosixPath(rel).name, suffixes)
-            and not inherited(rel)
-        ):
-            item["task_names"] = suffixes
 
 
 def _unused(items, raw, present, unfetched, existing_only) -> set[str]:
@@ -1108,7 +1051,6 @@ class RoastMetadata(Action):
             relabel=item.get("relabel"),
             rows=rows,
             defaults=item.get("defaults"),
-            task_names=item.get("task_names"),
         )
         if item.get("source_url") is not None:
             # (as `write_descriptions` completes it: equal if complete)

@@ -61,11 +61,11 @@ OBJECTS = {
         ["sub-01", "30", "M"],
         ["sub-02", "28", "F"],
     ),
-    # (as on the bucket: no `TaskName`)
-    f"{R}/task-nsdcore_bold.json": b'{"RepetitionTime": "1.6"}',
+    # (as on the bucket: the `TaskName` of every BOLD run)
+    f"{R}/task-nsdcore_bold.json": (
+        b'{"TaskName": "NSD Core Task", "RepetitionTime": "1.6"}'
+    ),
     f"{R}/task-nsdcore_events.json": b'{"onset": {"Units": "s"}}',
-    # an upper-level `TaskName` (not the label): inherited, never filled
-    f"{R}/task-rest_bold.json": b'{"TaskName": "resting state"}',
     # physiology of some sessions only
     f"{R}/recording-cardiac_physio.json": b'{"SamplingFrequency": 50}',
 }
@@ -103,18 +103,6 @@ OBJECTS.update(
                 "task-nsdcore_run-01_sbref.json",
                 "task-nsdcore_run-01_sbref.nii.gz",
                 "task-nsdcore_run-01_recording-cardiac_physio.tsv.gz",
-            ]
-        },
-    )
-)
-OBJECTS.update(
-    session(
-        "01",
-        "prffloc",
-        {
-            "func": [
-                "task-rest_run-01_bold.json",
-                "task-rest_run-01_bold.nii.gz",
             ]
         },
     )
@@ -301,47 +289,6 @@ def test_info(capsys):
 
 
 FUNC = "sub-01/ses-nsd01/func/sub-01_ses-nsd01_task-nsdcore_run-01"
-REST = "sub-01/ses-prffloc/func/sub-01_ses-prffloc_task-rest_run-01_bold.json"
-
-
-def test_roast_fills_task_name(tmp_path):
-    bx("nsd", "harvest", tmp_path, "--sub", "1", "--datatype", "func")
-    bids = raw(tmp_path)
-    for name in (f"{FUNC}_bold.json", f"{FUNC}_sbref.json"):
-        meta = json.loads((bids / name).read_text())
-        assert meta["TaskName"] == "nsdcore", name
-        assert meta["EchoTime"] == 0.003
-    top = json.loads((bids / "task-nsdcore_bold.json").read_text())
-    assert top == {"RepetitionTime": 1.6, "TaskName": "nsdcore"}
-    # an inherited `TaskName` is not overridden
-    assert "TaskName" not in json.loads((bids / REST).read_text())
-    # the pristine copies are left as they are
-    pristine = Layout.detect(tmp_path / "NSD").source / nsd.FOLDER
-    assert "TaskName" not in json.loads(
-        (pristine / f"{FUNC}_bold.json").read_text()
-    )
-
-
-def test_no_repair_leaves_task_name_out(tmp_path):
-    bx(
-        "nsd",
-        "harvest",
-        tmp_path,
-        "--sub",
-        "1",
-        "--ses",
-        "nsd01",
-        "--datatype",
-        "func",
-        "--no-repair",
-    )
-    bids = raw(tmp_path)
-    for name in (f"{FUNC}_bold.json", f"{FUNC}_sbref.json"):
-        assert "TaskName" not in json.loads((bids / name).read_text())
-    # a roast with the default repairs fills it
-    bx("nsd", "roast", tmp_path, "--if-exists", "update")
-    meta = json.loads((bids / f"{FUNC}_bold.json").read_text())
-    assert meta["TaskName"] == "nsdcore"
 
 
 @pytest.mark.parametrize("sidecars", ["yes", "only"])

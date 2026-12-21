@@ -84,7 +84,6 @@ from brainspresso.bids.repair import (
     loads,
     repair_sidecar,
     repair_table,
-    task_name,
 )
 from brainspresso.bids.select import _DIR_ENTITY, OPTIONAL_FOLDERS
 
@@ -100,7 +99,6 @@ __all__ = [
     "FillPlan",
     "FillTemplate",
     "Placement",
-    "TaskNames",
     "describe_defaults",
     "fill_files",
     "fill_in",
@@ -228,35 +226,6 @@ class DescriptionDefault:
     """
 
     content: dict
-
-
-#: Suffixes whose sidecars take a `TaskName` (`TaskNames`): those of
-#: `bids.repair.TASK_SUFFIXES`, and the single-band references of BOLD
-TASK_NAME_SUFFIXES = frozenset({"bold", "cbv", "phase", "sbref"})
-
-
-@dataclass(frozen=True)
-class TaskNames:
-    """
-    Opt-in repair of a hosted dataset: `TaskName` from the task entity.
-
-    Sidecars of task data take a `TaskName` (REQUIRED) from their task
-    entity (`bids.repair.task_name`).
-
-    Off by default, as hosted trees often give a `TaskName` other than
-    the label in an upper-level sidecar: the roast fills a sidecar only
-    when no upper-level sidecar of the raw dataset that applies to it
-    gives one (or cannot be read), and only with `--repair` (the
-    default). Passed along with the fill-in templates of a dataset
-    (`fill`), as `DescriptionDefault`, as they reach the same roasts.
-
-    Parameters
-    ----------
-    suffixes : frozenset[str]
-        Suffixes of the sidecars that take it
-    """
-
-    suffixes: frozenset = TASK_NAME_SUFFIXES
 
 
 def describe_defaults(meta: dict, defaults: dict | None) -> dict:
@@ -863,7 +832,6 @@ def render(
     relabel: tuple | None = None,
     rows: Callable[[str, bool], bool] | None = None,
     defaults: dict | None = None,
-    task_names: Iterable[str] | None = None,
 ) -> bytes:
     """
     Content of a roasted metadata file, from its pristine copy.
@@ -899,10 +867,6 @@ def render(
     defaults : dict | None
         Keys of a dataset description used when the provider's are
         missing or empty (`describe_defaults`)
-    task_names : list[str] | None
-        With `repair`: a sidecar of these suffixes without `TaskName`
-        takes the label of its task entity (`bids.repair.task_name`; the
-        caller tells that no upper-level sidecar gives one, `TaskNames`)
 
     Returns
     -------
@@ -953,9 +917,6 @@ def render(
             original = None
     fixed = repair_sidecar(meta, name, sibling) if repair else dict(meta)
     fixed = fill_in(fixed, fill)
-    if repair and task_names:
-        # (after the fill-in: a template's `TaskName` wins)
-        fixed = task_name(fixed, name, task_names)
     if defaults:
         fixed = describe_defaults(fixed, defaults)
     if relabel is not None:
