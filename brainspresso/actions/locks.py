@@ -577,6 +577,12 @@ _FLOCK_SIZE = struct.calcsize(_FLOCK + "0q")
 # where it cannot be read while it is locked exclusively; the signature
 # is written after a newline everywhere, and read from byte 1 there
 _SIGNATURE_AT = 1 if _WINDOWS else 0
+# Size of the signature, padded with newlines (that readers strip): each
+# writer overwrites the previous one in place. Truncating the lock file at
+# every hold, then writing it again, cost about 0.2 ms of wall time a lock
+# on ext4 (issue #77); only a longer content (the signature of an earlier
+# version, or of a long host name) is truncated
+_SIGNATURE_SIZE = 128
 
 
 def _describe(error: OSError) -> str:
@@ -886,6 +892,12 @@ _READ_ONLY = (errno.EACCES, errno.EPERM, errno.EROFS)
 # Attempts to create the folder of a lock file and open it (a folder
 # removed meanwhile, by hand, is created again)
 _OPEN_ATTEMPTS = 3
+
+
+@functools.lru_cache(maxsize=1)
+def _host() -> str:
+    """Name of this machine, in the signature of a writer (cached)."""
+    return socket.gethostname()
 
 
 def _touch(fd: int) -> None:
@@ -1314,9 +1326,11 @@ class FileLock:
                             with _registry_lock:
                                 entry.retired = True
                         return _STALE
-                    _touch(entry.fd)
-                    if self.exclusive and self._sign_it:
-                        self._sign(entry)
+                    # (a signature refreshes the times of the lock file)
+                    if not (
+                        self.exclusive and self._sign_it and self._sign(entry)
+                    ):
+                        _touch(entry.fd)
                 finally:
                     entry.busy = False
                     entry.cond.notify_all()
@@ -1430,15 +1444,25 @@ class FileLock:
             delay = min(2 * delay, _MAX_DELAY)
 
     @staticmethod
-    def _sign(entry: _Entry) -> None:
-        """Write who holds the exclusive lock in its lock file."""
-        info = f"\npid {os.getpid()} on {socket.gethostname()}\n".encode()
+    def _sign(entry: _Entry) -> bool:
+        """
+        Write who holds the exclusive lock in its lock file.
+
+        In place, padded with newlines to `_SIGNATURE_SIZE` bytes: the
+        lock file is truncated only if it is longer (an older signature),
+        not at every hold (see `_SIGNATURE_SIZE`). Returns whether it was
+        written (which also refreshes the times of the lock file).
+        """
+        info = f"\npid {os.getpid()} on {_host()}\n".encode()
+        info = info.ljust(_SIGNATURE_SIZE, b"\n")
         try:
             os.lseek(entry.fd, 0, os.SEEK_SET)
-            os.ftruncate(entry.fd, 0)
             os.write(entry.fd, info)
+            if os.fstat(entry.fd).st_size > len(info):
+                os.ftruncate(entry.fd, len(info))
         except OSError:
-            pass
+            return False
+        return True
 
     def _os_holder(self, entry: _Entry) -> str:
         """Describe what holds an OS lock that this process lacks."""
