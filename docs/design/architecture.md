@@ -2193,6 +2193,7 @@ units take the run lock (§7, "What the ports must and must not assume").
 | ADNI-I | declared + `--urls` group | none | still not in the catalog |
 | INDI projects | override (`harvest_sites`/`collect`), hosted groups, jobs 8 | hosted metadata roast (2b-iii) | `INDIDataset` wraps a `Project` (composition: no clash with `Project.sites`/`templates()`); `info` override; `INDI/command.py` became `INDI/harvest.py` |
 | OpenNeuro | override; `arguments=(dataset,)`; `--tag`, `--source` (field `route`) | hosted metadata roast (2b-iii) | default compost (re-roasts after composting BIDS data); `info` override |
+| NSD | override (`nsd.harvest.collect`: `s3://natural-scenes-dataset`, listing pruned by subject and session), hosted groups, jobs 8 | hosted metadata roast | width 2; sessions; `--folders sourcedata` (experiment files) and `stimuli`; derivatives (betas, time series) not harvested; `info` override |
 | PRIME-DE collections | declared (`s3` archives, `nitrc` page tables; `--sub` with indexes, no `--ses`) | declared (one roaster, `roast_prime`, for every collection) | one `PrimeDataset` per `Collection` (r57); width 6; `roast_options` (the collection); `info` override |
 | PRIME-DE umbrella (`prime`) | composite: each collection's harvest | composite: each collection's roast, then the merge (merged layouts) | `PrimeUmbrella(CompositeDataset)` (r58); default layout `sites`; `info` override |
 
@@ -3306,7 +3307,7 @@ Each step lands as commits on the refactor branch with its tests green.
       abide/i/ abide/ii/ adhd200/ corr/ cobre/
     oasis/i/ oasis/ii/ oasis/iii/
     adni/i/
-    ixi/ bullitt/ unc_wisconsin/ gsp/ openneuro/
+    ixi/ bullitt/ unc_wisconsin/ gsp/ openneuro/ nsd/
   ```
 
   Templates sit in `templates/` next to the module that uses them

@@ -53,6 +53,13 @@ Rules (`docs/design/architecture.md`, §4):
   config; a roast with the default repairs the files it writes (also
   what a harvest with `--no-repair` placed, under `--if-exists
   update`).
+* Top-level sidecars of the raw dataset that apply to no file of a
+  subject tree (same suffix, entities within the file's) are not
+  written, and removed if an earlier roast wrote them and they are
+  unedited (as orphans: not under "skip"; their manifest entry stays).
+  A file counts if it is on disk, selected but not fetched (`--sidecars
+  only`, as for the trimmed tables), or written by the roast: e.g. the
+  `recording-cardiac_physio.json` of a selection without physiology.
 * Selection: a harvest roasts what it selected and the files of the
   subjects it touched; a roast takes `--sub`, `--exclude-sub`,
   `--ses` (files that describe no selected data are left alone).
@@ -97,6 +104,8 @@ from brainspresso.bids.hosted import (
     DescriptionDefault,
     FillPlan,
     FillTemplate,
+    _entities,
+    _within,
     is_data,
     placement,
     plan_fill,
@@ -680,6 +689,10 @@ def _plan(
         items.append(
             _item(layout, key, target, raw, rel, entry, plan, context)
         )
+    # top-level sidecars that describe no file of the dataset are not
+    # written, and removed (as orphans) if an earlier roast wrote them
+    unused = _unused(items, raw, present, unfetched, existing_only)
+    items = [i for i in items if i["key"] not in unused]
     if repair is not None:
         for item in items:
             if item["origin"] == "roasted":
@@ -700,6 +713,17 @@ def _plan(
         and not entry.get("source")
         and entry.get("fill")
         and key not in planned
+    ]
+    orphans += [
+        {
+            "key": key,
+            "dst": str(root / key),
+            "sha256": every.get(key, {}).get("sha256"),
+            "subject": None,
+            "unused": True,
+        }
+        for key in sorted(unused)
+        if (root / key).exists()
     ]
 
     if paths is not None:
@@ -740,6 +764,68 @@ def _plan(
     if existing_only:
         items = [i for i in items if Path(i["target"]).exists()]
     return items, orphans
+
+
+def _unused(items, raw, present, unfetched, existing_only) -> set[str]:
+    """
+    Top-level sidecars of the raw dataset that describe no file.
+
+    A top-level sidecar (`task-rest_bold.json`,
+    `recording-cardiac_physio.json`) applies to the files of the
+    subject trees of its suffix whose entities include its own (BIDS
+    inheritance); one that applies to none is a `SIDECAR_WITHOUT_DATAFILE`
+    error of the validator. The files are the data files and tables
+    (not the JSON sidecars, which would keep each other), the JSON files
+    of a suffix that has nothing else (`coordsystem`); a file counts if
+    it is on disk, selected but not fetched (`--sidecars only`: as for
+    the trimmed tables, the selection is what the subset is), or a file
+    that this roast writes.
+
+    Returns
+    -------
+    set[str]
+        Their keys (relative to the root of the layout)
+    """
+    raw_items = [i for i in items if i["dataset"] == str(raw)]
+    tops = {}
+    for item in raw_items:
+        rel = item["rel"]
+        if (
+            "/" not in rel
+            and rel.endswith(".json")
+            and default_kind(rel) == "sidecar"
+        ):
+            entities, suffix, _ = _entities(rel)
+            if suffix:
+                tops[item["key"]] = (entities, suffix)
+    if not tops:
+        return set()
+    written = set() if existing_only else {i["rel"] for i in raw_items}
+    unfetched = set(unfetched.get((raw, "*"), ()))
+    # (name, is JSON) of the files of the subject trees that are here
+    # (a directory recording, `*_meg.ds/...`: by its folder)
+    here = []
+    for rel in set(present) | {i["rel"] for i in raw_items}:
+        parts = rel.split("/")
+        if len(parts) < 2:
+            continue
+        if not (rel in written or rel in unfetched or (raw / rel).exists()):
+            continue
+        for name in parts[1:]:
+            if "_" in name and "." in name:
+                here.append((name, name.endswith(".json")))
+                break
+    unused = set()
+    for key, (entities, suffix) in tops.items():
+        tag = f"_{suffix}."
+        names = [(n, js) for n, js in here if tag in n]
+        json_only = all(js for _, js in names)
+        if not any(
+            (json_only or not js) and _within(entities, _entities(n)[0])
+            for n, js in names
+        ):
+            unused.add(key)
+    return unused
 
 
 #: The filters of a hosted roast (`--sub`, `--ses`, `--datatype`...)
@@ -1095,6 +1181,11 @@ def _orphan_actions(ctx: RoastContext, orphan: dict) -> Iterator[Action]:
         return
     if orphan["sha256"] and sha256(dst.read_bytes()) == orphan["sha256"]:
         yield Unlink(dst, tag=ctx.tag)
+    elif orphan.get("unused"):
+        lg.warning(
+            f"{dst}: describes no file of the dataset, but it was "
+            f"edited (or brainspresso did not write it): kept"
+        )
     else:
         lg.warning(
             f"{dst}: its fill-in template no longer applies, but "
@@ -1431,6 +1522,10 @@ def _record(layout, items, orphans, report, ctx, repair) -> None:
                 )
     deleted = []
     for orphan in orphans:
+        if orphan.get("unused"):
+            # (a roasted file: its entry stays, for a roast that finds
+            # its data again)
+            continue
         if not Path(orphan["dst"]).exists():
             deleted.append(orphan["key"])
         elif orphan.get("handled"):

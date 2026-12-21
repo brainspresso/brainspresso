@@ -82,6 +82,10 @@ CATALOG: dict[str, tuple[str, str]] = {
         "brainspresso.datasets.indi.nki_rs.dataset:dataset",
         "Nathan Kline Institute Rockland Sample (NKI-RS, enhanced)",
     ),
+    "nsd": (
+        "brainspresso.datasets.nsd.dataset:NSD",
+        "Natural Scenes Dataset (NSD): 7T fMRI of thousands of natural scenes",
+    ),
     "oasis1": (
         "brainspresso.datasets.oasis.i.dataset:OASIS1",
         "OASIS-1 dataset (adult lifespan, dementia)",

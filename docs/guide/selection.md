@@ -39,7 +39,7 @@ dataset's page and are only used when named.
 
 ## BIDS filters
 
-Datasets hosted in BIDS (OpenNeuro, INDI projects) accept BIDS filters on
+Datasets hosted in BIDS (OpenNeuro, NSD, INDI projects) accept BIDS filters on
 `harvest`. Every dataset accepts them on `compost`, and `--datatype`,
 `--suffix` and `--task` on `roast`, where they restrict what is written as
 keys do (`bx abide1 roast /data --keys rest --task rest`).
