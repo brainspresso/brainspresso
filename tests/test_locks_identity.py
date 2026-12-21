@@ -63,14 +63,19 @@ def dataset(root: Path) -> Path:
     return root
 
 
+def unresolved(path) -> tuple[str, str]:
+    """`locks._real_parent` without resolving links (a case alias)."""
+    return os.path.split(os.path.abspath(path))
+
+
 @pytest.fixture
 def spellings(tmp_path, monkeypatch):
     """A dataset and a second spelling of its folder (a symbolic link
-    that `_real` does not resolve, as a case alias on macOS)."""
+    that `_real_parent` does not resolve, as a case alias on macOS)."""
     ds = dataset(tmp_path / "DS")
     other = tmp_path / "ds-alias"
     other.symlink_to(ds, target_is_directory=True)
-    monkeypatch.setattr(locks, "_real", lambda p: Path(os.path.abspath(p)))
+    monkeypatch.setattr(locks, "_real_parent", unresolved)
     return ds, other
 
 
@@ -98,8 +103,8 @@ def entry_of(lock: FileLock):
 
 
 def try_lock(path, exclusive, timeout, result, real=False):
-    if real:  # (the parent patched `_real`)
-        locks._real = lambda p: Path(os.path.abspath(p))
+    if real:  # (the parent patched `_real_parent`)
+        locks._real_parent = unresolved
     try:
         with FileLock(path, exclusive=exclusive, timeout=timeout):
             result.put("locked")
@@ -244,11 +249,11 @@ def test_case_alias_merges(tmp_path, monkeypatch):
     if MACOS or WINDOWS:  # (their default filesystems)
         other = tmp_path / "ds"
         assert other.is_dir()
-        monkeypatch.setattr(locks, "_real", lambda p: Path(os.path.abspath(p)))
+        monkeypatch.setattr(locks, "_real_parent", unresolved)
     else:  # simulated: a link, case only
         other = tmp_path / "ds"
         other.symlink_to(ds, target_is_directory=True)
-        monkeypatch.setattr(locks, "_real", lambda p: Path(os.path.abspath(p)))
+        monkeypatch.setattr(locks, "_real_parent", unresolved)
         # (realpath of a caseless filesystem keeps the case given)
         monkeypatch.setattr(
             locks, "_alias_key", lambda p: os.path.abspath(p).casefold()
@@ -806,7 +811,7 @@ def test_flock_and_lockf_of_two_processes(tmp_path):
 
 
 def stress_worker(root, spellings, files, rounds, seed, errors):
-    locks._real = lambda p: Path(os.path.abspath(p))
+    locks._real_parent = unresolved
     rng = random.Random(seed)
 
     def thread(k):

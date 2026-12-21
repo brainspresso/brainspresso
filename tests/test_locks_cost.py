@@ -8,11 +8,15 @@ skip, and that the shortcuts keep the lock file and the exclusion.
 * resolved folders are cached (`_real_dir`), each hit checked by
   `os.stat`: a link retargeted, a folder created or replaced later, is
   resolved again;
+* the lock file is computed on strings (`_lock_path`), from the cached
+  plan of the folder of a file: the same lock file as the pathlib
+  reference (`_lock_file_reference`), and dataset misses not cached.
 """
 
 import errno
 import multiprocessing
 import os
+import random
 import shutil
 import socket
 import subprocess
@@ -35,6 +39,7 @@ from brainspresso.actions.locks import (
     forget_datasets,
     lock_file,
 )
+from brainspresso.bids.layout import FlatLayout
 
 SPAWN = multiprocessing.get_context("spawn")
 SOON = 60
@@ -606,3 +611,223 @@ def test_threads_resolving_one_folder(tmp_path):
         thread.join(SOON)
     assert not errors
     assert locks._real_dirs[str(folder)][2] == os.path.realpath(folder)
+
+
+# ----------------------------------------------------------------------
+#   The lock file on strings: the same as the pathlib reference
+# ----------------------------------------------------------------------
+
+NFD = unicodedata.normalize("NFD", "Région-é")
+
+
+@pytest.fixture
+def tree(tmp_path, monkeypatch):
+    """Datasets, nested sites, links, and a folder outside any dataset."""
+    ds = dataset(tmp_path / "DS")
+    site = dataset(ds / "Site-A")
+    (ds / "rawbids" / "sub-01" / "anat").mkdir(parents=True)
+    (site / "sub-02").mkdir()
+    (ds / NFD).mkdir()
+    (tmp_path / "outside" / "sub").mkdir(parents=True)
+    (tmp_path / "link").symlink_to(ds, target_is_directory=True)
+    (ds / "inner-link").symlink_to(site / "sub-02", target_is_directory=True)
+    (ds / "out-link").symlink_to(tmp_path / "outside")
+    monkeypatch.chdir(ds / "rawbids")
+    return tmp_path
+
+
+CASES = {
+    "dataset root": "DS/README",
+    "the dataset itself": "DS",
+    "state folder": "DS/.brainspresso/orig/participants.tsv",
+    "nested": "DS/rawbids/sub-01/anat/sub-01_T1w.nii.gz",
+    "missing folders": "DS/rawbids/sub-09/ses-1/func/x_bold.json",
+    "download": "DS/rawbids/sub-01/anat/sub-01_T1w.nii.gz.download",
+    "dot-dot": "DS/rawbids/sub-01/../sub-01/anat/x.json",
+    "dot-dot above": "DS/rawbids/../../DS/README",
+    "link to the dataset": "link/rawbids/sub-01/anat/x.json",
+    "link inside": "DS/inner-link/x.json",
+    "link outside": "DS/out-link/sub/x.json",
+    "NFD name": f"DS/{NFD}/{NFD}.json",
+    "upper case": "DS/RAWBIDS/Sub-01/X.JSON",
+    "backslash": "DS/rawbids/sub-01\\anat\\x.json",
+    "nested site": "DS/Site-A/sub-02/x.json",
+    "site through a link": "link/Site-A/sub-02/x.json",
+    "outside": "outside/sub/x.json",
+    "outside, missing": "outside/none/x.json",
+    "relative": "sub-01/anat/x.json",
+    "relative dot-dot": "../README",
+    "relative dot": "./sub-01/./anat/x.json",
+    "file system root": os.sep,
+}
+
+
+@pytest.mark.parametrize("case", CASES, ids=list(CASES))
+@pytest.mark.parametrize("kind", ["str", "Path"])
+def test_lock_path_is_that_of_the_reference(tree, case, kind):
+    given = CASES[case]
+    if not os.path.isabs(given) and not case.startswith("relative"):
+        given = os.path.join(tree, given)
+    path = Path(given) if kind == "Path" else given
+    forget_datasets()
+    cold = locks._lock_path(path)
+    forget_datasets()
+    expected, dataset_ = locks._lock_file_reference(path)
+    assert cold == (str(expected), dataset_)
+    for _ in range(2):  # (cached)
+        got, found = locks._lock_path(path)
+        assert isinstance(got, str)
+        assert got == str(expected)
+        assert found == dataset_
+        assert lock_file(path) == (expected, dataset_)
+    if case in ("nested", "link to the dataset", "upper case"):
+        assert found == tree / "DS"
+
+
+def test_lock_path_of_names_on_windows(tree, monkeypatch):
+    """A name that pathlib reads as a drive: the reference itself."""
+    calls = []
+    reference = locks._lock_file_reference
+    monkeypatch.setattr(locks, "_WINDOWS", True)
+    monkeypatch.setattr(
+        locks,
+        "_lock_file_reference",
+        lambda p: calls.append(p) or reference(p),
+    )
+    path = tree / "DS" / "x.json:stream"
+    assert locks._lock_path(path)[0] == str(reference(path)[0])
+    assert calls == [path]
+
+
+def test_nested_site_created_later_moves_the_plan(tree):
+    path = tree / "DS" / "rawbids" / "sub-01" / "anat" / "x.json"
+    assert locks._lock_path(path)[1] == tree / "DS"
+    FlatLayout(tree / "DS" / "rawbids").ensure_state()  # (forgets)
+    lockfile, found = locks._lock_path(path)
+    assert found == tree / "DS" / "rawbids"
+    assert lockfile == str(locks._lock_file_reference(path)[0])
+
+
+def make_state_folder(folder):
+    (Path(folder) / STATE_DIR / "locks").mkdir(parents=True)
+
+
+def test_dataset_miss_is_not_cached(tmp_path):
+    root = tmp_path / "DS"
+    path = root / "sub-01" / "x.nii"
+    path.parent.mkdir(parents=True)
+    with FileLock(path, exclusive=True) as lock:  # (outside: a miss)
+        assert tmp_path / "local-locks" in lock.lockfile.parents
+    assert not locks._datasets
+    # another process makes it a dataset
+    proc = SPAWN.Process(target=make_state_folder, args=(root,))
+    proc.start()
+    proc.join(SOON)
+    assert proc.exitcode == 0
+    lockfile, found = lock_file(path)
+    assert found == root and lockfile.is_relative_to(root / STATE_DIR)
+    with FileLock(path, exclusive=True) as lock:
+        assert lock.lockfile == lockfile
+        assert not other_process_gets(path, exclusive=False)
+
+
+def warm_stress_worker(names, spellings, rounds, seed, errors):
+    rng = random.Random(seed)
+    for base in spellings:  # (warm caches: every folder resolved)
+        for name in names:
+            with FileLock(Path(base) / name, timeout=SOON):
+                pass
+
+    def thread(k):
+        for _ in range(rounds):
+            name = rng.choice(names)
+            base = Path(rng.choice(spellings))
+            data = base / name
+            try:
+                if rng.random() < 0.5:
+                    with FileLock(data, exclusive=True, timeout=SOON):
+                        n = int(data.read_text().split()[0]) + 1
+                        with open(data, "w") as f:  # (not atomic)
+                            f.write(f"{n}\n")
+                            f.flush()
+                            time.sleep(0.0005)
+                            f.write(f"{n}\n")
+                else:
+                    with FileLock(data, timeout=SOON):
+                        lines = data.read_text().split()
+                        if len(lines) != 2 or lines[0] != lines[1]:
+                            errors.put(f"torn read of {name}: {lines}")
+            except Exception as e:
+                errors.put(f"{type(e).__name__}: {e}")
+
+    threads = [threading.Thread(target=thread, args=(k,)) for k in range(4)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+
+
+def test_stress_with_warm_caches(tmp_path):
+    """Processes and threads, through links (resolved, cached)."""
+    ds = dataset(tmp_path / "DS")
+    folder = ds / "rawbids" / "sub-01"
+    folder.mkdir(parents=True)
+    (tmp_path / "link").symlink_to(ds, target_is_directory=True)
+    (ds / "short").symlink_to(folder, target_is_directory=True)
+    names = [f"x{i}.json" for i in range(4)]
+    for name in names:
+        (folder / name).write_text("0\n0\n")
+    spellings = [
+        str(folder),
+        str(tmp_path / "link" / "rawbids" / "sub-01"),
+        str(ds / "short"),
+        str(ds / "rawbids" / "sub-01" / ".." / "sub-01"),
+    ]
+    errors = SPAWN.Queue()
+    procs = [
+        SPAWN.Process(
+            target=warm_stress_worker,
+            args=(names, spellings, 40, seed, errors),
+        )
+        for seed in range(4)
+    ]
+    for proc in procs:
+        proc.start()
+    for proc in procs:
+        proc.join(SOON * 3)
+        assert proc.exitcode == 0
+    found = []
+    while not errors.empty():
+        found.append(errors.get())
+    assert not found, found[:5]
+    lockfiles = {lock_file(Path(s) / names[0])[0] for s in spellings}
+    assert len(lockfiles) == 1
+
+
+@pytest.mark.skipif(not hasattr(os, "fork"), reason="no fork on Windows")
+@pytest.mark.filterwarnings("ignore::DeprecationWarning")
+def test_forked_child_computes_the_same_lock_files(tmp_path):
+    ds = dataset(tmp_path / "DS")
+    (ds / "sub-01").mkdir()
+    path = ds / "sub-01" / "x.nii"
+    lockfile = lock_file(path)[0]
+    assert locks._datasets and locks._real_dirs  # (warm)
+    held = FileLock(path, exclusive=True).acquire()
+    try:
+        pid = os.fork()
+        if pid == 0:  # pragma: no cover (child)
+            try:
+                cold = not locks._datasets and not locks._real_dirs
+                same = lock_file(path)[0] == lockfile
+                try:  # (the parent holds it: it is excluded)
+                    FileLock(path, timeout=0.2).acquire()
+                    excluded = False
+                except LockTimeout:
+                    excluded = True
+                os._exit(0 if cold and same and excluded else 1)
+            except BaseException:  # noqa
+                os._exit(2)
+        _, status = os.waitpid(pid, 0)
+        assert os.waitstatus_to_exitcode(status) == 0
+    finally:
+        held.release()

@@ -353,10 +353,16 @@ def lock_timeout(timeout: float | None = None) -> float:
     return DEFAULT_TIMEOUT
 
 
+def _real_parent(path: str | os.PathLike) -> tuple[str, str]:
+    """(folder, name) of a path, the links of its folder resolved."""
+    head, tail = os.path.split(os.path.abspath(path))
+    return _real_dir(head), tail
+
+
 def _real(path: str | os.PathLike) -> Path:
     """Absolute path, with the symbolic links of its folder resolved."""
-    head, tail = os.path.split(os.path.abspath(path))
-    return Path(_real_dir(head)) / tail
+    head, tail = _real_parent(path)
+    return Path(head) / tail
 
 
 def is_state_folder(folder: str | os.PathLike) -> bool:
@@ -408,7 +414,8 @@ def _is_state_dir(folder: Path) -> bool:
     return is_state_folder(folder)
 
 
-# Dataset of each (resolved) folder that holds locked files. Only hits
+# Dataset of each (resolved) folder that holds locked files, as
+# `_Plan`s. Only hits
 # are cached: a folder outside any dataset is looked up again each time,
 # so a state folder created later is found. A hit can only go stale if a
 # *nearer* state folder is created later (a site of a "sites" layout
@@ -417,7 +424,11 @@ def _is_state_dir(folder: Path) -> bool:
 # ensure_state` calls it), or if the state folder is deleted while
 # processes use it.
 _DATASET_CACHE_SIZE = 4096
-_datasets: "OrderedDict[Path, Path]" = OrderedDict()
+# (dataset, prefix of the lock keys of the folder's files: its path
+# relative to the dataset and "/", or "" for the dataset itself, folder
+# of the dataset's lock files)
+_Plan = tuple[Path, str, str]
+_datasets: "OrderedDict[str, _Plan]" = OrderedDict()
 _datasets_lock = threading.Lock()
 
 
@@ -496,20 +507,32 @@ def _forget_real_dir(folder: str) -> None:
         _real_dirs.pop(folder, None)
 
 
-def _dataset_of(folder: Path) -> Path | None:
-    """Nearest ancestor-or-self of a resolved folder with a state folder."""
+def _plan_of(folder: str) -> _Plan | None:
+    """
+    Dataset of a resolved folder, with its lock-key prefix and lock folder.
+
+    The dataset is the nearest ancestor-or-self of the folder with a
+    state folder; a hit is cached (`_datasets`), a miss is not.
+    """
     with _datasets_lock:
         found = _datasets.get(folder)
         if found is not None:
             _datasets.move_to_end(folder)
             return found
         generation = _generation
-    for parent in (folder, *folder.parents):
+    real = Path(folder)
+    for parent in (real, *real.parents):
         if _is_state_dir(parent):
-            found = parent
+            dataset = parent
             break
     else:
         return None
+    relative = real.relative_to(dataset).as_posix()
+    found = (
+        dataset,
+        "" if relative == "." else relative + "/",
+        str(dataset / STATE_DIR / LOCKS_DIR),
+    )
     with _datasets_lock:
         # (not if `forget_datasets` ran meanwhile: a nearer state folder
         # may have appeared)
@@ -519,6 +542,12 @@ def _dataset_of(folder: Path) -> Path | None:
             while len(_datasets) > _DATASET_CACHE_SIZE:
                 _datasets.popitem(last=False)
     return found
+
+
+def _dataset_of(folder: Path) -> Path | None:
+    """Nearest ancestor-or-self of a resolved folder with a state folder."""
+    found = _plan_of(str(folder))
+    return None if found is None else found[0]
 
 
 def find_dataset(path: str | os.PathLike) -> Path | None:
@@ -605,6 +634,38 @@ def lock_file(path: str | os.PathLike) -> tuple[Path, Path | None]:
     dataset : Path | None
         The dataset that contains `path`, if any
     """
+    lockfile, dataset = _lock_path(path)
+    return Path(lockfile), dataset
+
+
+def _lock_path(path: str | os.PathLike) -> tuple[str, Path | None]:
+    """
+    `lock_file`, on strings: the path of the lock file, and the dataset.
+
+    The same lock file as `_lock_file_reference` (pathlib), from the
+    cached `_Plan` of the resolved folder of `path`: its lock key is the
+    plan's prefix and the name of `path`.
+    """
+    folder, name = _real_parent(path)
+    if not name or (_WINDOWS and ":" in name):
+        # (pathlib's rules: a root, a name read as a drive)
+        lockfile, dataset = _lock_file_reference(path)
+        return str(lockfile), dataset
+    found = _plan_of(folder)
+    if found is not None:
+        dataset, prefix, lock_dir = found
+        digest = hashlib.sha256(_normalise(prefix + name).encode()).hexdigest()
+        return os.path.join(lock_dir, digest[:2], f"{digest}.lock"), dataset
+    # (outside any dataset: as `_lock_file_reference`)
+    key = str(Path(folder) / name)
+    digest = hashlib.sha256(_normalise(key).encode()).hexdigest()
+    return str(_local_dir() / digest[:2] / f"{digest}.lock"), None
+
+
+def _lock_file_reference(
+    path: str | os.PathLike,
+) -> tuple[Path, Path | None]:
+    """`lock_file` on paths (pathlib): the reference of `_lock_path`."""
     real = _real(path)
     dataset = _dataset_of(real.parent)
     if dataset is not None:
@@ -1201,15 +1262,16 @@ class FileLock:
         deadline = time.monotonic() + timeout
         if self._lockfile is not None:
             lockfile = self._lockfile
+            path = str(lockfile)
         else:
-            lockfile, dataset = lock_file(self.path)
+            path, dataset = _lock_path(self.path)
             if dataset is None:
                 try:
                     _private(_local_dir())
                 except OSError as e:
                     return self._unlocked(f"no local lock folder ({e})")
+            lockfile = Path(path)
         self.lockfile = lockfile
-        path = str(lockfile)
         stale = 0  # retirements of this thread's own
         while True:  # verification (others: not counted)
             entry = self._join(path, deadline, timeout)
