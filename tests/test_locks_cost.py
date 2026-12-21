@@ -575,6 +575,91 @@ def test_link_retargeted_to_a_reused_inode(tmp_path, is_dataset):
     assert locks._real_dirs[str(cur)][2] == str(b)
 
 
+def with_ident(st, dev, ino):
+    """An `os.stat_result` with another (st_dev, st_ino)."""
+    fields = list(st[:10])
+    fields[1], fields[2] = ino, dev
+    return os.stat_result(fields)
+
+
+def test_folder_without_inode_number_is_not_cached(tmp_path, monkeypatch):
+    folder = dataset(tmp_path / "DS") / "sub-01"
+    folder.mkdir()
+    stat = os.stat
+
+    def no_inode(p, *args, **kwargs):
+        st = stat(p, *args, **kwargs)
+        if os.fspath(p) == str(folder):
+            return with_ident(st, st.st_dev, 0)
+        return st
+
+    monkeypatch.setattr(os, "stat", no_inode)
+    for _ in range(2):
+        assert locks._real_dir(str(folder)) == str(folder)
+    assert str(folder) not in locks._real_dirs
+
+
+@pytest.mark.parametrize("how", ["other", "missing"])
+def test_resolved_folder_changed_meanwhile_is_not_cached(
+    tmp_path, monkeypatch, how
+):
+    """`os.stat` of the resolved path: not the folder first seen."""
+    folder = dataset(tmp_path / "DS") / "sub-01"
+    folder.mkdir()
+    link = tmp_path / "link"
+    link.symlink_to(folder, target_is_directory=True)
+    stat = os.stat
+
+    def changed(p, *args, **kwargs):
+        if os.fspath(p) == str(folder):
+            if how == "missing":
+                raise FileNotFoundError(errno.ENOENT, "gone", str(p))
+            st = stat(p, *args, **kwargs)
+            return with_ident(st, st.st_dev, st.st_ino + 1)
+        return stat(p, *args, **kwargs)
+
+    monkeypatch.setattr(os, "stat", changed)
+    assert locks._real_dir(str(link)) == str(folder)
+    assert str(link) not in locks._real_dirs
+
+
+def test_resolved_folder_not_cached_across_forget(tmp_path, monkeypatch):
+    """`forget_datasets` while a folder is resolved: not stored."""
+    folder = dataset(tmp_path / "DS") / "sub-01"
+    folder.mkdir()
+    realpath = os.path.realpath
+
+    def racing(p, *args, **kwargs):
+        forget_datasets()  # (another thread)
+        return realpath(p, *args, **kwargs)
+
+    monkeypatch.setattr(os.path, "realpath", racing)
+    assert locks._real_dir(str(folder)) == str(folder)
+    assert str(folder) not in locks._real_dirs
+    monkeypatch.setattr(os.path, "realpath", realpath)
+    locks._real_dir(str(folder))
+    assert str(folder) in locks._real_dirs
+
+
+def test_plan_not_cached_across_forget(tmp_path, monkeypatch):
+    """`forget_datasets` while a dataset is looked up: not stored."""
+    ds = dataset(tmp_path / "DS")
+    folder = ds / "sub-01"
+    folder.mkdir()
+    is_state_dir = locks._is_state_dir
+
+    def racing(p):
+        forget_datasets()  # (another thread: a nearer state folder)
+        return is_state_dir(p)
+
+    monkeypatch.setattr(locks, "_is_state_dir", racing)
+    assert locks._plan_of(str(folder))[0] == ds
+    assert str(folder) not in locks._datasets
+    monkeypatch.setattr(locks, "_is_state_dir", is_state_dir)
+    assert locks._plan_of(str(folder))[0] == ds
+    assert str(folder) in locks._datasets
+
+
 def test_lock_file_that_is_a_link(tmp_path):
     path = dataset(tmp_path / "DS") / "x.nii"
     lockfile = lock_file(path)[0]
@@ -811,6 +896,45 @@ def test_lock_path_is_that_of_the_reference(tree, case, kind):
         assert lock_file(path) == (expected, dataset_)
     if case in ("nested", "link to the dataset", "upper case"):
         assert found == tree / "DS"
+
+
+# Lock files of fixed paths relative to a dataset, as computed by the
+# code before issue #77 (`origin/main`): processes of every version must
+# agree on them (a bug shared by `_lock_path` and `_lock_file_reference`
+# would move them)
+FROZEN = {
+    "README": (
+        "711a6108ba2ce6ca93dd47d6817f2361db10d8ab6eec89460b2dfc2c325efabe"
+    ),
+    "rawbids/sub-01/anat/sub-01_T1w.nii.gz": (
+        "79b08bb17f1901133d38c569e0c2dc3a9e1c48f0dfe7b9f8e31c020e42958d9e"
+    ),
+    "rawbids/sub-01/anat/sub-01_t1w.nii.gz": (
+        "79b08bb17f1901133d38c569e0c2dc3a9e1c48f0dfe7b9f8e31c020e42958d9e"
+    ),
+    "rawbids/sub-01/anat/sub-01_T1w.nii.gz.download": (
+        "d0acedd0a13970d04eaf5e2adad6f64424d4bcda403d14e5e881af3ef43ba6f0"
+    ),
+    f"{NFD}/{NFD}.json": (
+        "be73c3d6bb51ddf2918335bdd0d9ddc03263a9cd5cb356b4de9d0b6eb861d1c8"
+    ),
+    "RAWBIDS/Sub-01/X.JSON": (
+        "69e7a77dd288e6dc78e87c1e87f6d0aee739b668e1d76e1354591c0128c3be3b"
+    ),
+}
+
+
+@pytest.mark.parametrize("relative", FROZEN, ids=list(range(len(FROZEN))))
+def test_lock_file_names_are_frozen(tmp_path, relative):
+    ds = dataset(tmp_path / "DS")
+    digest = FROZEN[relative]
+    expected = ds / STATE_DIR / "locks" / digest[:2] / f"{digest}.lock"
+    for _ in range(2):  # (cold, then cached)
+        assert lock_file(ds / relative) == (expected, ds)
+        assert locks._lock_file_reference(ds / relative) == (expected, ds)
+    # (the NFC spelling of the NFD name)
+    nfc = unicodedata.normalize("NFC", relative)
+    assert lock_file(ds / nfc) == (expected, ds)
 
 
 def test_lock_path_of_names_on_windows(tree, monkeypatch):
