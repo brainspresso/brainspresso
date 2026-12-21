@@ -115,6 +115,12 @@ the licence of each image), whatever the terms of NSD.
        artificial intelligence.*
        Nat Neurosci **25**:116–126, 2022.
        [doi:10.1038/s41593-021-00962-x](https://doi.org/10.1038/s41593-021-00962-x)
+    2. Gifford AT, Cichy RM, Naselaris T, Kay K.
+       *A 7T fMRI dataset of synthetic images for out-of-distribution
+       modeling of vision.*
+       Nat Commun **17**:1589, 2026.
+       [doi:10.1038/s41467-026-69345-9](https://doi.org/10.1038/s41467-026-69345-9)
+       (cite it too if you use the NSD-synthetic data)
 
     ??? quote "BibTeX"
 
@@ -129,9 +135,14 @@ the licence of each image), whatever the terms of NSD.
           year    = {2022},
           doi     = {10.1038/s41593-021-00962-x},
         }
-        ```
 
-    2. Gifford AT, Cichy RM, Naselaris T, Kay K.
-       *A 7T fMRI dataset of synthetic images for out-of-distribution
-       modeling of vision.*
-       Nat Commun, 2026. Cite it too if you use the NSD-synthetic data.
+        @article{gifford2026synthetic,
+          author  = {Gifford, Alessandro T and Cichy, Radoslaw M and Naselaris, Thomas and Kay, Kendrick},
+          title   = {A {7T} {fMRI} dataset of synthetic images for out-of-distribution modeling of vision},
+          journal = {Nature Communications},
+          volume  = {17},
+          pages   = {1589},
+          year    = {2026},
+          doi     = {10.1038/s41467-026-69345-9},
+        }
+        ```
