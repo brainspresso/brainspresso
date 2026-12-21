@@ -159,7 +159,8 @@ harvest and in the log.
 
 ## Datasets hosted in BIDS
 
-OpenNeuro datasets and most INDI projects are already in BIDS on their host.
+OpenNeuro datasets, NSD and most INDI projects are already in BIDS on their
+host.
 For these, harvest uses a *hybrid placement*:
 
 * Images and recordings are downloaded directly to their place in the raw BIDS
@@ -168,7 +169,8 @@ For these, harvest uses a *hybrid placement*:
   descriptions) is downloaded to `sourcedata/<source>/` as an untouched
   *pristine* copy, then roasted into the BIDS dataset. The copy keeps its
   path in the hosted dataset (`sourcedata/openneuro/sub-01/...`,
-  `sourcedata/fcp-indi/sub-032633/...`), under its site for a multi-site
+  `sourcedata/fcp-indi/sub-032633/...`,
+  `sourcedata/natural-scenes-dataset/sub-01/...`), under its site for a multi-site
   project (`sourcedata/fcp-indi/du_1/sub-0028631/...`).
 
 Roasting the metadata repairs common defects, such as numbers stored as text,
@@ -179,7 +181,9 @@ never modified. `--no-repair` keeps their content as is.
 The tables (`participants.tsv`, `*_sessions.tsv`, `*_scans.tsv`) are rewritten
 to list only what was downloaded, and field maps lose the `IntendedFor` targets
 that were not. `--no-trim` keeps them complete. The original tables are kept in
-`.brainspresso/orig/`.
+`.brainspresso/orig/`. A top-level sidecar that describes none of the selected
+files (`recording-cardiac_physio.json` when no physiological recording is
+selected) is not written, with or without `--no-trim`.
 
 Every harvest of a hosted dataset is recorded in `.brainspresso/manifest.json`,
 with the snapshot, the filters, the files, their URLs and checksums.

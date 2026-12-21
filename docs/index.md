@@ -18,8 +18,8 @@ command of the `bx` program, and every origin has the same subcommands.
 | `grind`   | Preprocesses the raw BIDS dataset with standard pipelines. *Planned.* |
 | `percolate` | Runs a saved plan of roast or grind tasks, locally or on a cluster. *Planned.* |
 
-Datasets that are already in BIDS on their host, such as OpenNeuro and most
-INDI projects, are placed directly in the BIDS tree during the harvest. Their
+Datasets that are already in BIDS on their host, such as OpenNeuro, NSD and
+most INDI projects, are placed directly in the BIDS tree during the harvest. Their
 metadata is still checked and repaired, and the tables are trimmed to the
 files that were downloaded.
 

@@ -12,7 +12,7 @@ bx oasis2 roast /data --sub 1:20 --keys T1w
 `--datatype`, `--suffix` and `--task` restrict a roast to part of the BIDS
 dataset, as on harvest and compost (see [Selecting data](selection.md)): the
 sidecar of an image is written with its image, so `--task rest` writes no
-T1w sidecar. A hosted dataset (OpenNeuro, INDI) roasts the metadata that the
+T1w sidecar. A hosted dataset (OpenNeuro, NSD, INDI) roasts the metadata that the
 selection of its listing keeps, as harvest does; other datasets judge each
 output on its own name, so a sidecar shared by the images of its folder, whose
 name has fewer entities (`sub-01_bold.json`), is not written under
