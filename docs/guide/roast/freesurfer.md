@@ -90,7 +90,7 @@ other than `white` names it in `desc-`, with the same surface names.
 |------------|------|----------|
 | `?h.aparc.annot` | `hemi-L_atlas-DesikanKilliany_dseg.label.gii` | Desikan–Killiany parcellation |
 | `?h.aparc.a2009s.annot` (FreeSurfer 4.5+) | `hemi-L_atlas-Destrieux_dseg.label.gii` | Destrieux parcellation (2009) |
-| `?h.aparc.a2005s.annot` (before FreeSurfer 6) | `hemi-L_atlas-Destrieux2005_dseg.label.gii` | Destrieux parcellation (2005). FreeSurfer 4.5–5.x writes both |
+| `?h.aparc.a2005s.annot` (before FreeSurfer 5) | `hemi-L_atlas-Destrieux2005_dseg.label.gii` | Destrieux parcellation (2005). Trees of FreeSurfer 4.5–4.x may have both |
 
 The lookup tables are at the root of the derivative:
 `atlas-Aseg_dseg.tsv`, `atlas-AsegDesikanKilliany_dseg.tsv`,

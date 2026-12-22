@@ -113,7 +113,7 @@ def bidsify_toplevel(
     * atlas-DesikanKilliany_dseg.tsv (the cortical labels of
       FreeSurfer's table: those of the `DesikanKilliany` label files)
     * atlas-Destrieux_dseg.tsv (`aparc.a2009s`, FreeSurfer 4.5+)
-    * atlas-Destrieux2005_dseg.tsv (`aparc.a2005s`, FreeSurfer < 6)
+    * atlas-Destrieux2005_dseg.tsv (`aparc.a2005s`, FreeSurfer < 5)
 
     Parameters
     ----------
@@ -164,8 +164,9 @@ def bidsify_toplevel(
         input="path",
     )
 
-    # aparc.a2009s (FreeSurfer 4.5+) and aparc.a2005s (before 6), or both
-    # when the version is not known
+    # aparc.a2009s (FreeSurfer 4.5+) and aparc.a2005s (before 5: subjects
+    # of FreeSurfer 5 have only a2009s), or both when the version is not
+    # known
     if not fs_version or fs_version >= (4, 5):
         yield Action(
             [],
@@ -174,7 +175,7 @@ def bidsify_toplevel(
             mode="t",
             input="path",
         )
-    if not fs_version or fs_version < (6, 0):
+    if not fs_version or fs_version < (5, 0):
         yield Action(
             [],
             dst / "atlas-Destrieux2005_dseg.tsv",
@@ -478,7 +479,7 @@ def bidsify(
             offset={"L": 1000, "R": 2000}[hemi],
         )
         # --- Destrieux2005 --------------------------------------------
-        # (FreeSurfer < 6 has both: they must not share a name)
+        # (a tree may have both: they must not share a name)
         yield from make_gii(
             label / f"{hemi.lower()}h.aparc.a2005s.annot",
             anat / f"{sub}_hemi-{hemi}_atlas-Destrieux2005_dseg.label.gii",

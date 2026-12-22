@@ -58,7 +58,8 @@ def test_sources_name_written_files(tmp_path, session):
 
 
 def test_destrieux_atlases_have_their_own_names(tmp_path):
-    """`aparc.a2005s` and `aparc.a2009s` (both in FreeSurfer 4.5-5.x)."""
+    """`aparc.a2005s` and `aparc.a2009s`, when a tree has both (FreeSurfer
+    4.x, fsaverage)."""
     side = sidecars(tmp_path / "fs" / "sub-01")
     for hemi in "LR":
         for atlas in ("Destrieux", "Destrieux2005"):
@@ -89,7 +90,8 @@ def test_without_source_t1w(tmp_path):
     "version, tables",
     [
         ((4, 0), {"Destrieux2005"}),
-        ((5, 3), {"Destrieux", "Destrieux2005"}),
+        ((4, 5), {"Destrieux", "Destrieux2005"}),
+        ((5, 3), {"Destrieux"}),
         ((7, 1), {"Destrieux"}),
         ((), {"Destrieux", "Destrieux2005"}),
     ],
