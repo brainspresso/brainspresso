@@ -102,7 +102,8 @@ derivative is written without them, with a note.
 
 !!! warning "Destrieux"
     The Destrieux annotations are not converted yet: the conversion looks
-    for them under the wrong names.
+    for them under the wrong names
+    ([#81](https://github.com/brainspresso/brainspresso/issues/81)).
 
 ## Sidecars
 
