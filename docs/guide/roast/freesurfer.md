@@ -8,10 +8,10 @@ file gets a JSON sidecar that says what it is and what it was made from.
 
 | Dataset | FreeSurfer | Keys | Derivative |
 |---------|------------|------|------------|
-| [OASIS-1](../origins/oasis/oasis1.md) | 4.0 | `fs`, `fs-all` | `derivatives/oasis-freesurfer/` |
-| [OASIS-3](../origins/oasis/oasis3.md) | 5.3 | `fs`, `fs-all` | `derivatives/oasis-freesurfer/` |
-| [ABIDE-I](../origins/indi/abide1.md) | 5.1 | `fs`, `fs-all` | `derivatives/abide-freesurfer/` |
-| [ADHD-200](../origins/indi/adhd200.md) | 5.3 | `fs` | `derivatives/adhd200-freesurfer/` |
+| [OASIS-1](../../origins/oasis/oasis1.md) | 4.0 | `fs`, `fs-all` | `derivatives/oasis-freesurfer/` |
+| [OASIS-3](../../origins/oasis/oasis3.md) | 5.3 | `fs`, `fs-all` | `derivatives/oasis-freesurfer/` |
+| [ABIDE-I](../../origins/indi/abide1.md) | 5.1 | `fs`, `fs-all` | `derivatives/abide-freesurfer/` |
+| [ADHD-200](../../origins/indi/adhd200.md) | 5.3 | `fs` | `derivatives/adhd200-freesurfer/` |
 
 ```shell
 bx oasis1 roast /data --keys fs
@@ -97,7 +97,7 @@ The lookup tables are at the root of the derivative:
 `atlas-DesikanKilliany_dseg.tsv` and `atlas-Destrieux_dseg.tsv` (the 2005 or
 2009 table, depending on FreeSurfer's version). They come from FreeSurfer's
 own tables, which are under the FreeSurfer license and ship in the
-`data-open` extra (see [Licences](../licences.md)). Without it, the
+`data-open` extra (see [Licences](../../licences.md)). Without it, the
 derivative is written without them, with a note.
 
 !!! warning "Destrieux"

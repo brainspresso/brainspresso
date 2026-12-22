@@ -10,7 +10,7 @@ bx oasis2 roast /data --sub 1:20 --keys T1w
 ```
 
 `--datatype`, `--suffix` and `--task` restrict a roast to part of the BIDS
-dataset, as on harvest and compost (see [Selecting data](selection.md)): the
+dataset, as on harvest and compost (see [Selecting data](../selection.md)): the
 sidecar of an image is written with its image, so `--task rest` writes no
 T1w sidecar. A hosted dataset (OpenNeuro, NSD, INDI) roasts the metadata that the
 selection of its listing keeps, as harvest does; other datasets judge each
@@ -30,7 +30,7 @@ non-zero if anything failed, and the summary lists the errors.
 ## What roast writes
 
 The details depend on the dataset and are described on each
-[origin](../origins/index.md) page. Some rules are common to all of them:
+[origin](../../origins/index.md) page. Some rules are common to all of them:
 
 * `participants.tsv` lists only the subjects present on disk.
   `participant_id` always includes the `sub-` prefix, and missing values are
@@ -42,7 +42,7 @@ The details depend on the dataset and are described on each
   [FreeSurfer derivatives](freesurfer.md).
 * Files that BIDS does not describe are listed in `.bidsignore`.
 
-For [datasets hosted in BIDS](harvest.md#datasets-hosted-in-bids), roast only
+For [datasets hosted in BIDS](../harvest.md#datasets-hosted-in-bids), roast only
 processes the metadata: it renders the pristine copies in
 `sourcedata/<source>/` into the BIDS dataset. Running it again after editing or
 deleting files restores the metadata without downloading anything.
