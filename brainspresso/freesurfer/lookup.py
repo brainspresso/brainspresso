@@ -253,6 +253,12 @@ def annot_to_lut(ctab, names):
     return lut
 
 
+#: Cortical labels of FreeSurfer's table (`ctx-lh-*`, `ctx-rh-*`): the
+#: Desikan-Killiany annotations, converted with an offset of 1000 (left)
+#: or 2000 (right)
+ctx_labels = [*range(1000, 1036), *range(2000, 2036)]
+
+
 def filter_lookup(lut, labels):
     """Only include rows whose label is in `labels`"""
     return lut[:1] + [lkp for lkp in lut[1:] if lkp[0] in labels]
@@ -266,10 +272,13 @@ def write_lookup(path, mode=None, makedirs=True):
     ----------
     path : str
         Output path
-    mode : {'aseg', 'aparc+asaeg', 'dk', '2005', '2009'} or None or ndarray
+    mode : {'aseg', 'aparc+aseg', 'aparc', 'dk', '2005', '2009'} or None
         Which labeling scheme to use.
         - 'aseg' and 'aparc+aseg' are volumetric segmentations and include
           a "side" column (different labels for left and right)
+        - 'aparc' is the cortical part of FreeSurfer's table (with its
+          "side" column): the labels of the Desikan-Killiany annotations
+          converted with their offsets (`ctx_labels`)
         - 'dk', '2005' and '2009' and are surface segmentation and do not
           include a side column (since the segmentation of each hemisphere
           is already stored separately)
@@ -293,5 +302,7 @@ def write_lookup(path, mode=None, makedirs=True):
             lookup = filter_lookup(lookup, aseg_labels)
         elif mode == "aparc+aseg":
             lookup = filter_lookup(lookup, aseg_labels + aparc_labels)
+        elif mode == "aparc":
+            lookup = filter_lookup(lookup, ctx_labels)
 
     write_tsv(lookup, path, makedirs=makedirs)

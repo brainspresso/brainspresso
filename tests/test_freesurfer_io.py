@@ -56,8 +56,10 @@ def test_surface_without_volume_info(tmp_path, caplog):
 
 @pytest.mark.parametrize("year", ["2005", "2009"])
 def test_bidsify_annotations(tmp_path, year):
-    """Both parcellations are converted, under their FreeSurfer names"""
+    """Both parcellations are converted, under their FreeSurfer names
+    (`aparc.a2005s` as `Destrieux2005`)"""
     src, dst = tmp_path / "fs", tmp_path / "sub-01"
+    destrieux = "Destrieux" if year == "2009" else "Destrieux2005"
     for name in ("aparc", f"aparc.a{year}s"):
         for hemi in "lr":
             annot(src / "label" / f"{hemi}h.{name}.annot")
@@ -65,7 +67,7 @@ def test_bidsify_annotations(tmp_path, year):
     assert set(actions) == {
         f"sub-01_hemi-{h}_atlas-{atlas}_dseg.label.gii"
         for h in "LR"
-        for atlas in ("DesikanKilliany", "Destrieux")
+        for atlas in ("DesikanKilliany", destrieux)
     }
     offsets = {
         name.split("_dseg")[0][7:]: a.offset for name, a in actions.items()
@@ -73,6 +75,6 @@ def test_bidsify_annotations(tmp_path, year):
     assert offsets == {
         "hemi-L_atlas-DesikanKilliany": 1000,
         "hemi-R_atlas-DesikanKilliany": 2000,
-        "hemi-L_atlas-Destrieux": 0,
-        "hemi-R_atlas-Destrieux": 0,
+        f"hemi-L_atlas-{destrieux}": 0,
+        f"hemi-R_atlas-{destrieux}": 0,
     }

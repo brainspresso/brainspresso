@@ -80,30 +80,33 @@ other than `white` names it in `desc-`, with the same surface names.
 |------------|------|----------|
 | `?h.curv` | `hemi-L_curv.shape.gii` | Mean curvature of the white surface (FreeSurfer's sign: positive in sulci) |
 | `?h.sulc` | `hemi-L_sulc.shape.gii` | Sulcal depth (convexity), from the inflation (positive in sulci) |
-| `?h.thickness` | `hemi-L_thickness.shape.gii` | Cortical thickness |
+| `?h.thickness` | `hemi-L_thickness.shape.gii` | Cortical thickness: the mean of the distances from the white surface to the pial surface and back |
 | `?h.area` | `hemi-L_desc-white_area.shape.gii` | Vertex areas on the white surface |
 | `?h.area.pial` | `hemi-L_desc-pial_area.shape.gii` | Vertex areas on the pial surface |
-| `?h.defects` | `hemi-L_defects.shape.gii` | Topological defects, when present |
 
 ### Parcellations (`label/`)
 
 | FreeSurfer | BIDS | Contents |
 |------------|------|----------|
 | `?h.aparc.annot` | `hemi-L_atlas-DesikanKilliany_dseg.label.gii` | Desikan–Killiany parcellation |
-| `?h.aparc.a2009s.annot` (`a2005s` before FreeSurfer 4.5) | `hemi-L_atlas-Destrieux_dseg.label.gii` | Destrieux parcellation |
+| `?h.aparc.a2009s.annot` (FreeSurfer 4.5+) | `hemi-L_atlas-Destrieux_dseg.label.gii` | Destrieux parcellation (2009) |
+| `?h.aparc.a2005s.annot` (before FreeSurfer 6) | `hemi-L_atlas-Destrieux2005_dseg.label.gii` | Destrieux parcellation (2005). FreeSurfer 4.5–5.x writes both |
 
 The lookup tables are at the root of the derivative:
 `atlas-Aseg_dseg.tsv`, `atlas-AsegDesikanKilliany_dseg.tsv`,
-`atlas-DesikanKilliany_dseg.tsv` and `atlas-Destrieux_dseg.tsv` (the 2005 or
-2009 table, depending on FreeSurfer's version). They come from FreeSurfer's
-own tables, which are under the FreeSurfer license and ship in the
-`data-open` extra (see [Licences](../../licences.md)). Without it, the
-derivative is written without them, with a note.
+`atlas-DesikanKilliany_dseg.tsv`, and `atlas-Destrieux_dseg.tsv` and/or
+`atlas-Destrieux2005_dseg.tsv` (the atlases that FreeSurfer's version
+writes).
 
-!!! warning "Destrieux"
-    The Destrieux annotations are not converted yet: the conversion looks
-    for them under the wrong names
-    ([#81](https://github.com/brainspresso/brainspresso/issues/81)).
+- Desikan–Killiany labels are numbered as in FreeSurfer's own table: 1000 +
+  the parcel on the left, 2000 + the parcel on the right, the same numbers
+  as the cortical labels of `atlas-AsegDesikanKilliany_dseg.nii.gz`.
+- Destrieux labels are the parcel numbers of the annotation.
+
+The tables come from FreeSurfer's own tables, which are under the FreeSurfer
+license and ship in the `data-open` extra (see
+[Licences](../../licences.md)). Without it, the derivative is written
+without them, with a note.
 
 ## Sidecars
 
@@ -121,9 +124,10 @@ Every converted file has a JSON sidecar with a `Description` and its
 }
 ```
 
-The surfaces are made from the normalised T1w and the segmentation, the
-other surfaces from the white surface, and the maps from the surfaces they
-are measured on. The input T1w of `desc-orig` points back to the raw
+The white and pial surfaces are made from the normalised T1w and the
+segmentation, the other surfaces from the white surface, and the maps from
+the surfaces they are measured on. In a session, the URIs name the session's
+folder (`bids::sub-0001/ses-01/anat/sub-0001_ses-01_...`). The input T1w of `desc-orig` points back to the raw
 dataset.
 
 With `--sidecars only`, the sidecars are written from the names of the
@@ -141,5 +145,7 @@ FreeSurfer writes many more files than these. They stay in
   `inflated.H`, `jacobian_white`, ...);
 - the other parcellations (`aparc.DKTatlas`, Brodmann areas) and
   `cortex.label`;
+- the topology defects (`defect_labels`, on the mesh from before topology
+  correction, not the subject's final one);
 - `stats/`, `scripts/` and the other volumes (`brain.mgz`, `wm.mgz`,
   `ribbon.mgz`, ...).
