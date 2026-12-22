@@ -562,7 +562,7 @@ LOOKUP = {
     "atlas-Aseg_dseg.tsv",
     "atlas-AsegDesikanKilliany_dseg.tsv",
     "atlas-DesikanKilliany_dseg.tsv",
-    "atlas-Destrieux_dseg.tsv",
+    "atlas-Destrieux2005_dseg.tsv",  # (FreeSurfer 4.0: aparc.a2005s)
 }
 
 
