@@ -37,7 +37,7 @@ anat/
     sub-{03d}_atlas-AsegDesikanKilliany_dseg.nii.gz  [<-aparc+aseg.mgz]
     # surfaces
     sub-{03d}_hemi-{L|R}_pial.surf.gii               [<-{l|r}h.pial]
-    sub-{03d}_hemi-{L|R}_wm.surf.gii                 [<-{l|r}h.white]
+    sub-{03d}_hemi-{L|R}_white.surf.gii              [<-{l|r}h.white]
     sub-{03d}_hemi-{L|R}_smoothwm.surf.gii           [<-{l|r}h.smoothwm]
     sub-{03d}_hemi-{L|R}_inflated.surf.gii           [<-{l|r}h.inflated]
     sub-{03d}_hemi-{L|R}_sphere.surf.gii             [<-{l|r}h.sphere]
@@ -46,7 +46,7 @@ anat/
     sub-{03d}_hemi-{L|R}_thickness.shape.gii         [<-{l|r}h.thickness]
     sub-{03d}_hemi-{L|R}_sulc.shape.gii              [<-{l|r}h.sulc]
     sub-{03d}_hemi-{L|R}_defects.shape.gii           [<-{l|r}h.defects]
-    sub-{03d}_hemi-{L|R}_desc-wm_area.shape.gii      [<-{l|r}h.area]
+    sub-{03d}_hemi-{L|R}_desc-white_area.shape.gii   [<-{l|r}h.area]
     sub-{03d}_hemi-{L|R}_desc-pial_area.shape.gii    [<-{l|r}h.area.pial]
     # surface segmentations
     sub-{03d}_hemi-{L|R}_atlas-DesikanKilliany_dseg.label.gii   [<-{l|r}h.aparc.annot]
@@ -320,10 +320,10 @@ def bidsify(
     )
     for hemi in ("L", "R"):
         # === surf =====================================================
-        # --- wm -------------------------------------------------------
+        # --- white ----------------------------------------------------
         yield from make_gii(
             surf / f"{hemi.lower()}h.white",
-            anat / f"{sub}_hemi-{hemi}_wm.surf.gii",
+            anat / f"{sub}_hemi-{hemi}_white.surf.gii",
             {
                 "Description": "White matter surface",
                 "Sources": [
@@ -341,7 +341,7 @@ def bidsify(
                 "Sources": [
                     f"bids::{sub}/anat/{sub}{res}_desc-norm_T1w.nii.gz",
                     f"bids::{sub}/anat/{sub}_atlas-Aseg_dseg.nii.gz",
-                    f"bids::{sub}/anat/{sub}_hemi-{hemi}_wm.surf.gii",
+                    f"bids::{sub}/anat/{sub}_hemi-{hemi}_white.surf.gii",
                 ],
             },
         )
@@ -352,7 +352,7 @@ def bidsify(
             {
                 "Description": "Smoothed white matter surface",
                 "Sources": [
-                    f"bids::{sub}/anat/{sub}_hemi-{hemi}_wm.surf.gii",
+                    f"bids::{sub}/anat/{sub}_hemi-{hemi}_white.surf.gii",
                 ],
             },
         )
@@ -363,7 +363,7 @@ def bidsify(
             {
                 "Description": "Inflated white matter surface",
                 "Sources": [
-                    f"bids::{sub}/anat/{sub}_hemi-{hemi}_wm.surf.gii",
+                    f"bids::{sub}/anat/{sub}_hemi-{hemi}_white.surf.gii",
                 ],
             },
         )
@@ -374,7 +374,7 @@ def bidsify(
             {
                 "Description": "White matter surface mapped to a sphere",
                 "Sources": [
-                    f"bids::{sub}/anat/{sub}_hemi-{hemi}_wm.surf.gii",
+                    f"bids::{sub}/anat/{sub}_hemi-{hemi}_white.surf.gii",
                 ],
             },
         )
@@ -387,7 +387,7 @@ def bidsify(
                 "Description": "Smoothed mean curvature of the white matter "
                 "surface (Fischl et al., 1999)",
                 "Sources": [
-                    f"bids::{sub}/anat/{sub}_hemi-{hemi}_wm.surf.gii",
+                    f"bids::{sub}/anat/{sub}_hemi-{hemi}_white.surf.gii",
                 ],
             },
         )
@@ -401,7 +401,7 @@ def bidsify(
                     "surface (Fischl et al., 1999)"
                 ),
                 "Sources": [
-                    f"bids::{sub}/anat/{sub}_hemi-{hemi}_wm.surf.gii",
+                    f"bids::{sub}/anat/{sub}_hemi-{hemi}_white.surf.gii",
                 ],
             },
         )
@@ -415,21 +415,21 @@ def bidsify(
                     "vertex to its nearest point on the pial surface)"
                 ),
                 "Sources": [
-                    f"bids::{sub}/anat/{sub}_hemi-{hemi}_wm.surf.gii",
+                    f"bids::{sub}/anat/{sub}_hemi-{hemi}_white.surf.gii",
                     f"bids::{sub}/anat/{sub}_hemi-{hemi}_pial.surf.gii",
                 ],
             },
         )
-        # --- wm.area --------------------------------------------------
+        # --- white.area -----------------------------------------------
         yield from make_gii(
             surf / f"{hemi.lower()}h.area",
-            anat / f"{sub}_hemi-{hemi}_desc-wm_area.shape.gii",
+            anat / f"{sub}_hemi-{hemi}_desc-white_area.shape.gii",
             {
                 "Description": (
                     "Discretized white matter surface area across regions"
                 ),
                 "Sources": [
-                    f"bids::{sub}/anat/{sub}_hemi-{hemi}_wm.surf.gii",
+                    f"bids::{sub}/anat/{sub}_hemi-{hemi}_white.surf.gii",
                 ],
             },
         )
