@@ -37,7 +37,9 @@ The details depend on the dataset and are described on each
   written `n/a`. Rows that cannot be parsed are skipped with a warning.
 * Text files are written in UTF-8, with LF line endings.
 * Derived data distributed with the dataset (segmentations, registered images,
-  FreeSurfer outputs) is written to `derivatives/<name>/`.
+  FreeSurfer outputs) is written to `derivatives/<name>/`. FreeSurfer outputs
+  are converted the same way for every dataset: see
+  [FreeSurfer derivatives](freesurfer.md).
 * Files that BIDS does not describe are listed in `.bidsignore`.
 
 For [datasets hosted in BIDS](harvest.md#datasets-hosted-in-bids), roast only

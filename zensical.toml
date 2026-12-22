@@ -12,6 +12,7 @@ nav = [
     "guide/selection.md",
     "guide/harvest.md",
     "guide/roast.md",
+    "guide/freesurfer.md",
     "guide/compost.md",
     "guide/config.md",
     "guide/concurrency.md",
