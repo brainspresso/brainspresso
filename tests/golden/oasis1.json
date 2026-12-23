@@ -6,8 +6,8 @@
    "dataset_description.json": "9571068ccfe43fb983c35f606d549d4a12eb5006196b1562dd95c6142510e39a",
    "derivatives/oasis-freesurfer/atlas-AsegDesikanKilliany_dseg.tsv": "83ae1666085536f54847cc6ebdc52e2964bcb871e253de9dd6ee4c2b51ab340e",
    "derivatives/oasis-freesurfer/atlas-Aseg_dseg.tsv": "7d7eef572d97d23a22916f729d42433425792b2d330d616b60706cc50ff1065b",
-   "derivatives/oasis-freesurfer/atlas-DesikanKilliany_dseg.tsv": "fb4845c9091c33dbcdb66ad4ca9b3b532978f66a4769298d5dd70898e1c0f075",
-   "derivatives/oasis-freesurfer/atlas-Destrieux_dseg.tsv": "134be1975d88cb8174cf98de631bbba4c1958d65aa48e6a6d4bc76c5a72aca0d",
+   "derivatives/oasis-freesurfer/atlas-DesikanKilliany_dseg.tsv": "492e75a0244090c9294c8e40b8e7143e5b8337e43f5e0d96fd251a35268a4f21",
+   "derivatives/oasis-freesurfer/atlas-Destrieux2005_dseg.tsv": "134be1975d88cb8174cf98de631bbba4c1958d65aa48e6a6d4bc76c5a72aca0d",
    "derivatives/oasis-freesurfer/dataset_description.json": "ea210462fe368ca5913c593182655a5694399fb6d2243d5ee9b510b419701b42",
    "derivatives/oasis-freesurfer/sourcedata/sub-0001/mri/aseg.mgz": "gz:14f67846146d2d1443b07d2fbfb778f7f08d3a91ce84b541c1bb715910ccace1",
    "derivatives/oasis-freesurfer/sourcedata/sub-0001/mri/orig/001.mgz": "gz:14f67846146d2d1443b07d2fbfb778f7f08d3a91ce84b541c1bb715910ccace1",
@@ -63,9 +63,9 @@
     },
     "derivatives/oasis-freesurfer/atlas-DesikanKilliany_dseg.tsv": {
      "origin": "converted",
-     "sha256": "fb4845c9091c33dbcdb66ad4ca9b3b532978f66a4769298d5dd70898e1c0f075"
+     "sha256": "492e75a0244090c9294c8e40b8e7143e5b8337e43f5e0d96fd251a35268a4f21"
     },
-    "derivatives/oasis-freesurfer/atlas-Destrieux_dseg.tsv": {
+    "derivatives/oasis-freesurfer/atlas-Destrieux2005_dseg.tsv": {
      "origin": "converted",
      "sha256": "134be1975d88cb8174cf98de631bbba4c1958d65aa48e6a6d4bc76c5a72aca0d"
     },
@@ -605,8 +605,8 @@
    "dataset_description.json": "9571068ccfe43fb983c35f606d549d4a12eb5006196b1562dd95c6142510e39a",
    "derivatives/oasis-freesurfer/atlas-AsegDesikanKilliany_dseg.tsv": "83ae1666085536f54847cc6ebdc52e2964bcb871e253de9dd6ee4c2b51ab340e",
    "derivatives/oasis-freesurfer/atlas-Aseg_dseg.tsv": "7d7eef572d97d23a22916f729d42433425792b2d330d616b60706cc50ff1065b",
-   "derivatives/oasis-freesurfer/atlas-DesikanKilliany_dseg.tsv": "fb4845c9091c33dbcdb66ad4ca9b3b532978f66a4769298d5dd70898e1c0f075",
-   "derivatives/oasis-freesurfer/atlas-Destrieux_dseg.tsv": "134be1975d88cb8174cf98de631bbba4c1958d65aa48e6a6d4bc76c5a72aca0d",
+   "derivatives/oasis-freesurfer/atlas-DesikanKilliany_dseg.tsv": "492e75a0244090c9294c8e40b8e7143e5b8337e43f5e0d96fd251a35268a4f21",
+   "derivatives/oasis-freesurfer/atlas-Destrieux2005_dseg.tsv": "134be1975d88cb8174cf98de631bbba4c1958d65aa48e6a6d4bc76c5a72aca0d",
    "derivatives/oasis-freesurfer/dataset_description.json": "ea210462fe368ca5913c593182655a5694399fb6d2243d5ee9b510b419701b42",
    "derivatives/oasis-freesurfer/sourcedata/sub-0001/mri/aseg.mgz": "gz:14f67846146d2d1443b07d2fbfb778f7f08d3a91ce84b541c1bb715910ccace1",
    "derivatives/oasis-freesurfer/sourcedata/sub-0001/mri/orig/001.mgz": "gz:14f67846146d2d1443b07d2fbfb778f7f08d3a91ce84b541c1bb715910ccace1",
@@ -662,9 +662,9 @@
     },
     "derivatives/oasis-freesurfer/atlas-DesikanKilliany_dseg.tsv": {
      "origin": "converted",
-     "sha256": "fb4845c9091c33dbcdb66ad4ca9b3b532978f66a4769298d5dd70898e1c0f075"
+     "sha256": "492e75a0244090c9294c8e40b8e7143e5b8337e43f5e0d96fd251a35268a4f21"
     },
-    "derivatives/oasis-freesurfer/atlas-Destrieux_dseg.tsv": {
+    "derivatives/oasis-freesurfer/atlas-Destrieux2005_dseg.tsv": {
      "origin": "converted",
      "sha256": "134be1975d88cb8174cf98de631bbba4c1958d65aa48e6a6d4bc76c5a72aca0d"
     },
@@ -1210,8 +1210,8 @@
   "files": {
    "derivatives/oasis-freesurfer/atlas-AsegDesikanKilliany_dseg.tsv": "83ae1666085536f54847cc6ebdc52e2964bcb871e253de9dd6ee4c2b51ab340e",
    "derivatives/oasis-freesurfer/atlas-Aseg_dseg.tsv": "7d7eef572d97d23a22916f729d42433425792b2d330d616b60706cc50ff1065b",
-   "derivatives/oasis-freesurfer/atlas-DesikanKilliany_dseg.tsv": "fb4845c9091c33dbcdb66ad4ca9b3b532978f66a4769298d5dd70898e1c0f075",
-   "derivatives/oasis-freesurfer/atlas-Destrieux_dseg.tsv": "134be1975d88cb8174cf98de631bbba4c1958d65aa48e6a6d4bc76c5a72aca0d",
+   "derivatives/oasis-freesurfer/atlas-DesikanKilliany_dseg.tsv": "492e75a0244090c9294c8e40b8e7143e5b8337e43f5e0d96fd251a35268a4f21",
+   "derivatives/oasis-freesurfer/atlas-Destrieux2005_dseg.tsv": "134be1975d88cb8174cf98de631bbba4c1958d65aa48e6a6d4bc76c5a72aca0d",
    "derivatives/oasis-freesurfer/dataset_description.json": "ea210462fe368ca5913c593182655a5694399fb6d2243d5ee9b510b419701b42",
    "derivatives/oasis-freesurfer/sourcedata/sub-0001/mri/aseg.mgz": "gz:14f67846146d2d1443b07d2fbfb778f7f08d3a91ce84b541c1bb715910ccace1",
    "derivatives/oasis-freesurfer/sub-0001/anat/sub-0001_atlas-Aseg_dseg.json": "fad7b14b122f07efaf5f8a365d6d136414bbaef0a1e8023a521caae19fa04223",
@@ -1229,9 +1229,9 @@
     },
     "derivatives/oasis-freesurfer/atlas-DesikanKilliany_dseg.tsv": {
      "origin": "converted",
-     "sha256": "fb4845c9091c33dbcdb66ad4ca9b3b532978f66a4769298d5dd70898e1c0f075"
+     "sha256": "492e75a0244090c9294c8e40b8e7143e5b8337e43f5e0d96fd251a35268a4f21"
     },
-    "derivatives/oasis-freesurfer/atlas-Destrieux_dseg.tsv": {
+    "derivatives/oasis-freesurfer/atlas-Destrieux2005_dseg.tsv": {
      "origin": "converted",
      "sha256": "134be1975d88cb8174cf98de631bbba4c1958d65aa48e6a6d4bc76c5a72aca0d"
     },
@@ -1461,8 +1461,8 @@
    "dataset_description.json": "9571068ccfe43fb983c35f606d549d4a12eb5006196b1562dd95c6142510e39a",
    "derivatives/oasis-freesurfer/atlas-AsegDesikanKilliany_dseg.tsv": "83ae1666085536f54847cc6ebdc52e2964bcb871e253de9dd6ee4c2b51ab340e",
    "derivatives/oasis-freesurfer/atlas-Aseg_dseg.tsv": "7d7eef572d97d23a22916f729d42433425792b2d330d616b60706cc50ff1065b",
-   "derivatives/oasis-freesurfer/atlas-DesikanKilliany_dseg.tsv": "fb4845c9091c33dbcdb66ad4ca9b3b532978f66a4769298d5dd70898e1c0f075",
-   "derivatives/oasis-freesurfer/atlas-Destrieux_dseg.tsv": "134be1975d88cb8174cf98de631bbba4c1958d65aa48e6a6d4bc76c5a72aca0d",
+   "derivatives/oasis-freesurfer/atlas-DesikanKilliany_dseg.tsv": "492e75a0244090c9294c8e40b8e7143e5b8337e43f5e0d96fd251a35268a4f21",
+   "derivatives/oasis-freesurfer/atlas-Destrieux2005_dseg.tsv": "134be1975d88cb8174cf98de631bbba4c1958d65aa48e6a6d4bc76c5a72aca0d",
    "derivatives/oasis-freesurfer/dataset_description.json": "ea210462fe368ca5913c593182655a5694399fb6d2243d5ee9b510b419701b42",
    "derivatives/oasis-freesurfer/sourcedata/sub-0001/mri/aseg.mgz": "gz:14f67846146d2d1443b07d2fbfb778f7f08d3a91ce84b541c1bb715910ccace1",
    "derivatives/oasis-freesurfer/sourcedata/sub-0001/mri/orig/001.mgz": "gz:14f67846146d2d1443b07d2fbfb778f7f08d3a91ce84b541c1bb715910ccace1",
@@ -1518,9 +1518,9 @@
     },
     "derivatives/oasis-freesurfer/atlas-DesikanKilliany_dseg.tsv": {
      "origin": "converted",
-     "sha256": "fb4845c9091c33dbcdb66ad4ca9b3b532978f66a4769298d5dd70898e1c0f075"
+     "sha256": "492e75a0244090c9294c8e40b8e7143e5b8337e43f5e0d96fd251a35268a4f21"
     },
-    "derivatives/oasis-freesurfer/atlas-Destrieux_dseg.tsv": {
+    "derivatives/oasis-freesurfer/atlas-Destrieux2005_dseg.tsv": {
      "origin": "converted",
      "sha256": "134be1975d88cb8174cf98de631bbba4c1958d65aa48e6a6d4bc76c5a72aca0d"
     },
@@ -2151,8 +2151,8 @@
    "dataset_description.json": "9571068ccfe43fb983c35f606d549d4a12eb5006196b1562dd95c6142510e39a",
    "derivatives/oasis-freesurfer/atlas-AsegDesikanKilliany_dseg.tsv": "83ae1666085536f54847cc6ebdc52e2964bcb871e253de9dd6ee4c2b51ab340e",
    "derivatives/oasis-freesurfer/atlas-Aseg_dseg.tsv": "7d7eef572d97d23a22916f729d42433425792b2d330d616b60706cc50ff1065b",
-   "derivatives/oasis-freesurfer/atlas-DesikanKilliany_dseg.tsv": "fb4845c9091c33dbcdb66ad4ca9b3b532978f66a4769298d5dd70898e1c0f075",
-   "derivatives/oasis-freesurfer/atlas-Destrieux_dseg.tsv": "134be1975d88cb8174cf98de631bbba4c1958d65aa48e6a6d4bc76c5a72aca0d",
+   "derivatives/oasis-freesurfer/atlas-DesikanKilliany_dseg.tsv": "492e75a0244090c9294c8e40b8e7143e5b8337e43f5e0d96fd251a35268a4f21",
+   "derivatives/oasis-freesurfer/atlas-Destrieux2005_dseg.tsv": "134be1975d88cb8174cf98de631bbba4c1958d65aa48e6a6d4bc76c5a72aca0d",
    "derivatives/oasis-freesurfer/dataset_description.json": "ea210462fe368ca5913c593182655a5694399fb6d2243d5ee9b510b419701b42",
    "derivatives/oasis-freesurfer/sourcedata/sub-0001/mri/aseg.mgz": "gz:14f67846146d2d1443b07d2fbfb778f7f08d3a91ce84b541c1bb715910ccace1",
    "derivatives/oasis-freesurfer/sourcedata/sub-0001/mri/orig/001.mgz": "gz:14f67846146d2d1443b07d2fbfb778f7f08d3a91ce84b541c1bb715910ccace1",
@@ -2195,9 +2195,9 @@
     },
     "derivatives/oasis-freesurfer/atlas-DesikanKilliany_dseg.tsv": {
      "origin": "converted",
-     "sha256": "fb4845c9091c33dbcdb66ad4ca9b3b532978f66a4769298d5dd70898e1c0f075"
+     "sha256": "492e75a0244090c9294c8e40b8e7143e5b8337e43f5e0d96fd251a35268a4f21"
     },
-    "derivatives/oasis-freesurfer/atlas-Destrieux_dseg.tsv": {
+    "derivatives/oasis-freesurfer/atlas-Destrieux2005_dseg.tsv": {
      "origin": "converted",
      "sha256": "134be1975d88cb8174cf98de631bbba4c1958d65aa48e6a6d4bc76c5a72aca0d"
     },
@@ -2649,8 +2649,8 @@
    "dataset_description.json": "e8f5a87c0e10121fd32186da823255291da420291c5cc7010db9dcc57cf6f7e2",
    "derivatives/oasis-freesurfer/atlas-AsegDesikanKilliany_dseg.tsv": "83ae1666085536f54847cc6ebdc52e2964bcb871e253de9dd6ee4c2b51ab340e",
    "derivatives/oasis-freesurfer/atlas-Aseg_dseg.tsv": "7d7eef572d97d23a22916f729d42433425792b2d330d616b60706cc50ff1065b",
-   "derivatives/oasis-freesurfer/atlas-DesikanKilliany_dseg.tsv": "fb4845c9091c33dbcdb66ad4ca9b3b532978f66a4769298d5dd70898e1c0f075",
-   "derivatives/oasis-freesurfer/atlas-Destrieux_dseg.tsv": "134be1975d88cb8174cf98de631bbba4c1958d65aa48e6a6d4bc76c5a72aca0d",
+   "derivatives/oasis-freesurfer/atlas-DesikanKilliany_dseg.tsv": "492e75a0244090c9294c8e40b8e7143e5b8337e43f5e0d96fd251a35268a4f21",
+   "derivatives/oasis-freesurfer/atlas-Destrieux2005_dseg.tsv": "134be1975d88cb8174cf98de631bbba4c1958d65aa48e6a6d4bc76c5a72aca0d",
    "derivatives/oasis-freesurfer/dataset_description.json": "fb22ba5f0697222664d50dcc5f9d04b43ef8102fbba5d2db3b33da1d91d9a950",
    "derivatives/oasis-freesurfer/sourcedata/sub-0001/mri/aseg.mgz": "gz:14f67846146d2d1443b07d2fbfb778f7f08d3a91ce84b541c1bb715910ccace1",
    "derivatives/oasis-freesurfer/sourcedata/sub-0001/mri/orig/001.mgz": "gz:14f67846146d2d1443b07d2fbfb778f7f08d3a91ce84b541c1bb715910ccace1",
@@ -2704,9 +2704,9 @@
     },
     "derivatives/oasis-freesurfer/atlas-DesikanKilliany_dseg.tsv": {
      "origin": "converted",
-     "sha256": "fb4845c9091c33dbcdb66ad4ca9b3b532978f66a4769298d5dd70898e1c0f075"
+     "sha256": "492e75a0244090c9294c8e40b8e7143e5b8337e43f5e0d96fd251a35268a4f21"
     },
-    "derivatives/oasis-freesurfer/atlas-Destrieux_dseg.tsv": {
+    "derivatives/oasis-freesurfer/atlas-Destrieux2005_dseg.tsv": {
      "origin": "converted",
      "sha256": "134be1975d88cb8174cf98de631bbba4c1958d65aa48e6a6d4bc76c5a72aca0d"
     },
@@ -3260,8 +3260,8 @@
    "dataset_description.json": "e8f5a87c0e10121fd32186da823255291da420291c5cc7010db9dcc57cf6f7e2",
    "derivatives/oasis-freesurfer/atlas-AsegDesikanKilliany_dseg.tsv": "83ae1666085536f54847cc6ebdc52e2964bcb871e253de9dd6ee4c2b51ab340e",
    "derivatives/oasis-freesurfer/atlas-Aseg_dseg.tsv": "7d7eef572d97d23a22916f729d42433425792b2d330d616b60706cc50ff1065b",
-   "derivatives/oasis-freesurfer/atlas-DesikanKilliany_dseg.tsv": "fb4845c9091c33dbcdb66ad4ca9b3b532978f66a4769298d5dd70898e1c0f075",
-   "derivatives/oasis-freesurfer/atlas-Destrieux_dseg.tsv": "134be1975d88cb8174cf98de631bbba4c1958d65aa48e6a6d4bc76c5a72aca0d",
+   "derivatives/oasis-freesurfer/atlas-DesikanKilliany_dseg.tsv": "492e75a0244090c9294c8e40b8e7143e5b8337e43f5e0d96fd251a35268a4f21",
+   "derivatives/oasis-freesurfer/atlas-Destrieux2005_dseg.tsv": "134be1975d88cb8174cf98de631bbba4c1958d65aa48e6a6d4bc76c5a72aca0d",
    "derivatives/oasis-freesurfer/dataset_description.json": "fb22ba5f0697222664d50dcc5f9d04b43ef8102fbba5d2db3b33da1d91d9a950",
    "derivatives/oasis-freesurfer/sourcedata/sub-0001/mri/aseg.mgz": "gz:14f67846146d2d1443b07d2fbfb778f7f08d3a91ce84b541c1bb715910ccace1",
    "derivatives/oasis-freesurfer/sourcedata/sub-0001/mri/orig/001.mgz": "gz:14f67846146d2d1443b07d2fbfb778f7f08d3a91ce84b541c1bb715910ccace1",
@@ -3315,9 +3315,9 @@
     },
     "derivatives/oasis-freesurfer/atlas-DesikanKilliany_dseg.tsv": {
      "origin": "converted",
-     "sha256": "fb4845c9091c33dbcdb66ad4ca9b3b532978f66a4769298d5dd70898e1c0f075"
+     "sha256": "492e75a0244090c9294c8e40b8e7143e5b8337e43f5e0d96fd251a35268a4f21"
     },
-    "derivatives/oasis-freesurfer/atlas-Destrieux_dseg.tsv": {
+    "derivatives/oasis-freesurfer/atlas-Destrieux2005_dseg.tsv": {
      "origin": "converted",
      "sha256": "134be1975d88cb8174cf98de631bbba4c1958d65aa48e6a6d4bc76c5a72aca0d"
     },
@@ -3879,8 +3879,8 @@
    "dataset_description.json": "5f27539630554837f9e7d679597de575d9417ec7bf2dd8eb7b7beca1fee44f6f",
    "derivatives/oasis-freesurfer/atlas-AsegDesikanKilliany_dseg.tsv": "83ae1666085536f54847cc6ebdc52e2964bcb871e253de9dd6ee4c2b51ab340e",
    "derivatives/oasis-freesurfer/atlas-Aseg_dseg.tsv": "7d7eef572d97d23a22916f729d42433425792b2d330d616b60706cc50ff1065b",
-   "derivatives/oasis-freesurfer/atlas-DesikanKilliany_dseg.tsv": "fb4845c9091c33dbcdb66ad4ca9b3b532978f66a4769298d5dd70898e1c0f075",
-   "derivatives/oasis-freesurfer/atlas-Destrieux_dseg.tsv": "134be1975d88cb8174cf98de631bbba4c1958d65aa48e6a6d4bc76c5a72aca0d",
+   "derivatives/oasis-freesurfer/atlas-DesikanKilliany_dseg.tsv": "492e75a0244090c9294c8e40b8e7143e5b8337e43f5e0d96fd251a35268a4f21",
+   "derivatives/oasis-freesurfer/atlas-Destrieux2005_dseg.tsv": "134be1975d88cb8174cf98de631bbba4c1958d65aa48e6a6d4bc76c5a72aca0d",
    "derivatives/oasis-freesurfer/dataset_description.json": "fb22ba5f0697222664d50dcc5f9d04b43ef8102fbba5d2db3b33da1d91d9a950",
    "derivatives/oasis-freesurfer/sourcedata/sub-0001/mri/aseg.mgz": "gz:14f67846146d2d1443b07d2fbfb778f7f08d3a91ce84b541c1bb715910ccace1",
    "derivatives/oasis-freesurfer/sub-0001/anat/sub-0001_atlas-Aseg_dseg.json": "fad7b14b122f07efaf5f8a365d6d136414bbaef0a1e8023a521caae19fa04223",
@@ -3902,9 +3902,9 @@
     },
     "derivatives/oasis-freesurfer/atlas-DesikanKilliany_dseg.tsv": {
      "origin": "converted",
-     "sha256": "fb4845c9091c33dbcdb66ad4ca9b3b532978f66a4769298d5dd70898e1c0f075"
+     "sha256": "492e75a0244090c9294c8e40b8e7143e5b8337e43f5e0d96fd251a35268a4f21"
     },
-    "derivatives/oasis-freesurfer/atlas-Destrieux_dseg.tsv": {
+    "derivatives/oasis-freesurfer/atlas-Destrieux2005_dseg.tsv": {
      "origin": "converted",
      "sha256": "134be1975d88cb8174cf98de631bbba4c1958d65aa48e6a6d4bc76c5a72aca0d"
     },
@@ -4152,8 +4152,8 @@
    "dataset_description.json": "e8f5a87c0e10121fd32186da823255291da420291c5cc7010db9dcc57cf6f7e2",
    "derivatives/oasis-freesurfer/atlas-AsegDesikanKilliany_dseg.tsv": "83ae1666085536f54847cc6ebdc52e2964bcb871e253de9dd6ee4c2b51ab340e",
    "derivatives/oasis-freesurfer/atlas-Aseg_dseg.tsv": "7d7eef572d97d23a22916f729d42433425792b2d330d616b60706cc50ff1065b",
-   "derivatives/oasis-freesurfer/atlas-DesikanKilliany_dseg.tsv": "fb4845c9091c33dbcdb66ad4ca9b3b532978f66a4769298d5dd70898e1c0f075",
-   "derivatives/oasis-freesurfer/atlas-Destrieux_dseg.tsv": "134be1975d88cb8174cf98de631bbba4c1958d65aa48e6a6d4bc76c5a72aca0d",
+   "derivatives/oasis-freesurfer/atlas-DesikanKilliany_dseg.tsv": "492e75a0244090c9294c8e40b8e7143e5b8337e43f5e0d96fd251a35268a4f21",
+   "derivatives/oasis-freesurfer/atlas-Destrieux2005_dseg.tsv": "134be1975d88cb8174cf98de631bbba4c1958d65aa48e6a6d4bc76c5a72aca0d",
    "derivatives/oasis-freesurfer/dataset_description.json": "fb22ba5f0697222664d50dcc5f9d04b43ef8102fbba5d2db3b33da1d91d9a950",
    "derivatives/oasis-freesurfer/sourcedata/sub-0001/mri/aseg.mgz": "gz:14f67846146d2d1443b07d2fbfb778f7f08d3a91ce84b541c1bb715910ccace1",
    "derivatives/oasis-freesurfer/sourcedata/sub-0001/mri/orig/001.mgz": "gz:14f67846146d2d1443b07d2fbfb778f7f08d3a91ce84b541c1bb715910ccace1",
@@ -4207,9 +4207,9 @@
     },
     "derivatives/oasis-freesurfer/atlas-DesikanKilliany_dseg.tsv": {
      "origin": "converted",
-     "sha256": "fb4845c9091c33dbcdb66ad4ca9b3b532978f66a4769298d5dd70898e1c0f075"
+     "sha256": "492e75a0244090c9294c8e40b8e7143e5b8337e43f5e0d96fd251a35268a4f21"
     },
-    "derivatives/oasis-freesurfer/atlas-Destrieux_dseg.tsv": {
+    "derivatives/oasis-freesurfer/atlas-Destrieux2005_dseg.tsv": {
      "origin": "converted",
      "sha256": "134be1975d88cb8174cf98de631bbba4c1958d65aa48e6a6d4bc76c5a72aca0d"
     },
@@ -4860,8 +4860,8 @@
    "dataset_description.json": "e8f5a87c0e10121fd32186da823255291da420291c5cc7010db9dcc57cf6f7e2",
    "derivatives/oasis-freesurfer/atlas-AsegDesikanKilliany_dseg.tsv": "83ae1666085536f54847cc6ebdc52e2964bcb871e253de9dd6ee4c2b51ab340e",
    "derivatives/oasis-freesurfer/atlas-Aseg_dseg.tsv": "7d7eef572d97d23a22916f729d42433425792b2d330d616b60706cc50ff1065b",
-   "derivatives/oasis-freesurfer/atlas-DesikanKilliany_dseg.tsv": "fb4845c9091c33dbcdb66ad4ca9b3b532978f66a4769298d5dd70898e1c0f075",
-   "derivatives/oasis-freesurfer/atlas-Destrieux_dseg.tsv": "134be1975d88cb8174cf98de631bbba4c1958d65aa48e6a6d4bc76c5a72aca0d",
+   "derivatives/oasis-freesurfer/atlas-DesikanKilliany_dseg.tsv": "492e75a0244090c9294c8e40b8e7143e5b8337e43f5e0d96fd251a35268a4f21",
+   "derivatives/oasis-freesurfer/atlas-Destrieux2005_dseg.tsv": "134be1975d88cb8174cf98de631bbba4c1958d65aa48e6a6d4bc76c5a72aca0d",
    "derivatives/oasis-freesurfer/dataset_description.json": "fb22ba5f0697222664d50dcc5f9d04b43ef8102fbba5d2db3b33da1d91d9a950",
    "derivatives/oasis-freesurfer/sourcedata/sub-0001/mri/aseg.mgz": "gz:14f67846146d2d1443b07d2fbfb778f7f08d3a91ce84b541c1bb715910ccace1",
    "derivatives/oasis-freesurfer/sourcedata/sub-0001/mri/orig/001.mgz": "gz:14f67846146d2d1443b07d2fbfb778f7f08d3a91ce84b541c1bb715910ccace1",
@@ -4902,9 +4902,9 @@
     },
     "derivatives/oasis-freesurfer/atlas-DesikanKilliany_dseg.tsv": {
      "origin": "converted",
-     "sha256": "fb4845c9091c33dbcdb66ad4ca9b3b532978f66a4769298d5dd70898e1c0f075"
+     "sha256": "492e75a0244090c9294c8e40b8e7143e5b8337e43f5e0d96fd251a35268a4f21"
     },
-    "derivatives/oasis-freesurfer/atlas-Destrieux_dseg.tsv": {
+    "derivatives/oasis-freesurfer/atlas-Destrieux2005_dseg.tsv": {
      "origin": "converted",
      "sha256": "134be1975d88cb8174cf98de631bbba4c1958d65aa48e6a6d4bc76c5a72aca0d"
     },

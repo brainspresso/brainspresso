@@ -4,7 +4,6 @@ Expected input
 label/
     {l|r}h.aparc.a200{5|9}s.annot
     {l|r}h.aparc.annot
-    {l|r}h.cortex.label
 mri/
     aparc+aseg.mgz
     aseg.mgz
@@ -15,7 +14,6 @@ surf/
     {l|r}h.area
     {l|r}h.area.pial
     {l|r}h.curv
-    {l|r}h.defects
     {l|r}h.inflated
     {l|r}h.pial
     {l|r}h.smoothwm
@@ -37,7 +35,7 @@ anat/
     sub-{03d}_atlas-AsegDesikanKilliany_dseg.nii.gz  [<-aparc+aseg.mgz]
     # surfaces
     sub-{03d}_hemi-{L|R}_pial.surf.gii               [<-{l|r}h.pial]
-    sub-{03d}_hemi-{L|R}_wm.surf.gii                 [<-{l|r}h.white]
+    sub-{03d}_hemi-{L|R}_white.surf.gii              [<-{l|r}h.white]
     sub-{03d}_hemi-{L|R}_smoothwm.surf.gii           [<-{l|r}h.smoothwm]
     sub-{03d}_hemi-{L|R}_inflated.surf.gii           [<-{l|r}h.inflated]
     sub-{03d}_hemi-{L|R}_sphere.surf.gii             [<-{l|r}h.sphere]
@@ -45,12 +43,17 @@ anat/
     sub-{03d}_hemi-{L|R}_curv.shape.gii              [<-{l|r}h.curv]
     sub-{03d}_hemi-{L|R}_thickness.shape.gii         [<-{l|r}h.thickness]
     sub-{03d}_hemi-{L|R}_sulc.shape.gii              [<-{l|r}h.sulc]
-    sub-{03d}_hemi-{L|R}_defects.shape.gii           [<-{l|r}h.defects]
-    sub-{03d}_hemi-{L|R}_desc-wm_area.shape.gii      [<-{l|r}h.area]
+    sub-{03d}_hemi-{L|R}_desc-white_area.shape.gii   [<-{l|r}h.area]
     sub-{03d}_hemi-{L|R}_desc-pial_area.shape.gii    [<-{l|r}h.area.pial]
     # surface segmentations
     sub-{03d}_hemi-{L|R}_atlas-DesikanKilliany_dseg.label.gii   [<-{l|r}h.aparc.annot]
     sub-{03d}_hemi-{L|R}_atlas-Destrieux_dseg.label.gii         [<-{l|r}h.aparc.a2009s.annot]
+    sub-{03d}_hemi-{L|R}_atlas-Destrieux2005_dseg.label.gii     [<-{l|r}h.aparc.a2005s.annot]
+
+In a session, the files are in `sub-{03d}/ses-{label}/anat/` and named
+`sub-{03d}_ses-{label}_...`. Toplevel (`bidsify_toplevel`): the lookup
+tables `atlas-{Aseg|AsegDesikanKilliany|DesikanKilliany|Destrieux|
+Destrieux2005}_dseg.tsv`.
 
 """  # noqa: E501
 
@@ -84,7 +87,6 @@ bidsifiable_surf_outputs = (
     "surf/{hemi}h.curv",
     "surf/{hemi}h.thickness",
     "surf/{hemi}h.sulc",
-    "surf/{hemi}h.defects",
     "surf/{hemi}h.area",
     "surf/{hemi}h.area.pial",
     "label/{hemi}h.aparc.annot",
@@ -108,8 +110,10 @@ def bidsify_toplevel(
 
     * atlas-Aseg_dseg.tsv
     * atlas-AsegDesikanKilliany_dseg.tsv
-    * atlas-DesikanKilliany_dseg.tsv
-    * atlas-Destrieux_dseg.tsv
+    * atlas-DesikanKilliany_dseg.tsv (the cortical labels of
+      FreeSurfer's table: those of the `DesikanKilliany` label files)
+    * atlas-Destrieux_dseg.tsv (`aparc.a2009s`, FreeSurfer 4.5+)
+    * atlas-Destrieux2005_dseg.tsv (`aparc.a2005s`, FreeSurfer < 5)
 
     Parameters
     ----------
@@ -121,7 +125,7 @@ def bidsify_toplevel(
     Yields
     ------
     Action
-        The four tables; without the FreeSurfer lookup tables (the
+        The tables; without the FreeSurfer lookup tables (the
         brainspresso-data-open package, `lookup.missing_luts`), one
         `Note` that names its extra instead
     """
@@ -155,19 +159,30 @@ def bidsify_toplevel(
     yield Action(
         [],
         dst / "atlas-DesikanKilliany_dseg.tsv",
-        partial(write_lookup, mode="ak"),
+        partial(write_lookup, mode="aparc"),
         mode="t",
         input="path",
     )
 
-    destrieux_mode = "2005" if fs_version < (4, 5) else "2009"
-    yield Action(
-        [],
-        dst / "atlas-Destrieux_dseg.tsv",
-        partial(write_lookup, mode=destrieux_mode),
-        mode="t",
-        input="path",
-    )
+    # aparc.a2009s (FreeSurfer 4.5+) and aparc.a2005s (before 5: subjects
+    # of FreeSurfer 5 have only a2009s), or both when the version is not
+    # known
+    if not fs_version or fs_version >= (4, 5):
+        yield Action(
+            [],
+            dst / "atlas-Destrieux_dseg.tsv",
+            partial(write_lookup, mode="2009"),
+            mode="t",
+            input="path",
+        )
+    if not fs_version or fs_version < (5, 0):
+        yield Action(
+            [],
+            dst / "atlas-Destrieux2005_dseg.tsv",
+            partial(write_lookup, mode="2005"),
+            mode="t",
+            input="path",
+        )
 
 
 def bidsify(
@@ -207,7 +222,7 @@ def bidsify(
     # Ensure Path
     if isinstance(source_t1, (str, Path)):
         source_t1 = [source_t1]
-    source_t1 = list(map(str, source_t1))
+    source_t1 = list(map(str, source_t1 or []))
 
     exists = exists or Path.exists
 
@@ -219,10 +234,12 @@ def bidsify(
     label = src / "label"
     anat = dst / "anat"
 
-    # Subject name
-    sub = dst.name
+    # Subject name (the prefix of the file names) and folder (of the BIDS
+    # URIs): `sub-01_ses-01` and `sub-01/ses-01` in a session
+    sub = rel = dst.name
     if sub.startswith("ses"):
-        sub = dst.parent.name + "_" + sub
+        sub = dst.parent.name + "_" + dst.name
+        rel = dst.parent.name + "/" + dst.name
 
     # --- helpers ------------------------------------------------------
     def make_base(convert: Action, pathinp: Path, pathout: Path, json: dict):
@@ -272,7 +289,7 @@ def bidsify(
             "SkullStripped": False,
             "Resolution": "1mm isotropic",
             "Sources": (
-                [f"bids::{sub}/anat/{sub}_desc-orig_T1w.nii.gz"]
+                [f"bids::{rel}/anat/{sub}_desc-orig_T1w.nii.gz"]
                 if res
                 else source_t1
             ),
@@ -288,7 +305,7 @@ def bidsify(
             ),
             "SkullStripped": True,
             "Resolution": "1mm isotropic",
-            "Sources": [f"bids::{sub}/anat/{sub}_desc-orig_T1w.nii.gz"],
+            "Sources": [f"bids::{rel}/anat/{sub}{res}_desc-orig_T1w.nii.gz"],
         },
     )
     # === label ========================================================
@@ -299,7 +316,7 @@ def bidsify(
         {
             "Description": "A segmentation of the T1w scan into cortex, white "
             "matter, and subcortical structures",
-            "Sources": [f"bids::{sub}/anat/{sub}{res}_desc-norm_T1w.nii.gz"],
+            "Sources": [f"bids::{rel}/anat/{sub}{res}_desc-norm_T1w.nii.gz"],
         },
     )
     # --- aparc+aseg ---------------------------------------------------
@@ -312,23 +329,23 @@ def bidsify(
                 "white matter, and subcortical structures"
             ),
             "Sources": [
-                f"bids::{sub}/anat/{sub}_atlas-Aseg_dseg.nii.gz",
-                f"bids::{sub}/anat/{sub}_hemi-L_atlas-DesikanKilliany_dseg.label.gii",  # noqa: E501
-                f"bids::{sub}/anat/{sub}_hemi-R_atlas-DesikanKilliany_dseg.label.gii",  # noqa: E501
+                f"bids::{rel}/anat/{sub}_atlas-Aseg_dseg.nii.gz",
+                f"bids::{rel}/anat/{sub}_hemi-L_atlas-DesikanKilliany_dseg.label.gii",  # noqa: E501
+                f"bids::{rel}/anat/{sub}_hemi-R_atlas-DesikanKilliany_dseg.label.gii",  # noqa: E501
             ],
         },
     )
     for hemi in ("L", "R"):
         # === surf =====================================================
-        # --- wm -------------------------------------------------------
+        # --- white ----------------------------------------------------
         yield from make_gii(
             surf / f"{hemi.lower()}h.white",
-            anat / f"{sub}_hemi-{hemi}_wm.surf.gii",
+            anat / f"{sub}_hemi-{hemi}_white.surf.gii",
             {
                 "Description": "White matter surface",
                 "Sources": [
-                    f"bids::{sub}/anat/{sub}{res}_desc-norm_T1w.nii.gz",
-                    f"bids::{sub}/anat/{sub}_atlas-Aseg_dseg.nii.gz",
+                    f"bids::{rel}/anat/{sub}{res}_desc-norm_T1w.nii.gz",
+                    f"bids::{rel}/anat/{sub}_atlas-Aseg_dseg.nii.gz",
                 ],
             },
         )
@@ -339,9 +356,9 @@ def bidsify(
             {
                 "Description": "Pial surface",
                 "Sources": [
-                    f"bids::{sub}/anat/{sub}{res}_desc-norm_T1w.nii.gz",
-                    f"bids::{sub}/anat/{sub}_atlas-Aseg_dseg.nii.gz",
-                    f"bids::{sub}/anat/{sub}_hemi-{hemi}_wm.surf.gii",
+                    f"bids::{rel}/anat/{sub}{res}_desc-norm_T1w.nii.gz",
+                    f"bids::{rel}/anat/{sub}_atlas-Aseg_dseg.nii.gz",
+                    f"bids::{rel}/anat/{sub}_hemi-{hemi}_white.surf.gii",
                 ],
             },
         )
@@ -352,7 +369,7 @@ def bidsify(
             {
                 "Description": "Smoothed white matter surface",
                 "Sources": [
-                    f"bids::{sub}/anat/{sub}_hemi-{hemi}_wm.surf.gii",
+                    f"bids::{rel}/anat/{sub}_hemi-{hemi}_white.surf.gii",
                 ],
             },
         )
@@ -363,7 +380,7 @@ def bidsify(
             {
                 "Description": "Inflated white matter surface",
                 "Sources": [
-                    f"bids::{sub}/anat/{sub}_hemi-{hemi}_wm.surf.gii",
+                    f"bids::{rel}/anat/{sub}_hemi-{hemi}_white.surf.gii",
                 ],
             },
         )
@@ -374,7 +391,7 @@ def bidsify(
             {
                 "Description": "White matter surface mapped to a sphere",
                 "Sources": [
-                    f"bids::{sub}/anat/{sub}_hemi-{hemi}_wm.surf.gii",
+                    f"bids::{rel}/anat/{sub}_hemi-{hemi}_white.surf.gii",
                 ],
             },
         )
@@ -387,7 +404,7 @@ def bidsify(
                 "Description": "Smoothed mean curvature of the white matter "
                 "surface (Fischl et al., 1999)",
                 "Sources": [
-                    f"bids::{sub}/anat/{sub}_hemi-{hemi}_wm.surf.gii",
+                    f"bids::{rel}/anat/{sub}_hemi-{hemi}_white.surf.gii",
                 ],
             },
         )
@@ -401,7 +418,7 @@ def bidsify(
                     "surface (Fischl et al., 1999)"
                 ),
                 "Sources": [
-                    f"bids::{sub}/anat/{sub}_hemi-{hemi}_wm.surf.gii",
+                    f"bids::{rel}/anat/{sub}_hemi-{hemi}_white.surf.gii",
                 ],
             },
         )
@@ -411,25 +428,26 @@ def bidsify(
             anat / f"{sub}_hemi-{hemi}_thickness.shape.gii",
             {
                 "Description": (
-                    "Cortical thickness (distance from each white matter "
-                    "vertex to its nearest point on the pial surface)"
+                    "Cortical thickness: the mean of the distances from "
+                    "the white surface to the pial surface and back "
+                    "(Fischl and Dale, 2000)"
                 ),
                 "Sources": [
-                    f"bids::{sub}/anat/{sub}_hemi-{hemi}_wm.surf.gii",
-                    f"bids::{sub}/anat/{sub}_hemi-{hemi}_pial.surf.gii",
+                    f"bids::{rel}/anat/{sub}_hemi-{hemi}_white.surf.gii",
+                    f"bids::{rel}/anat/{sub}_hemi-{hemi}_pial.surf.gii",
                 ],
             },
         )
-        # --- wm.area --------------------------------------------------
+        # --- white.area -----------------------------------------------
         yield from make_gii(
             surf / f"{hemi.lower()}h.area",
-            anat / f"{sub}_hemi-{hemi}_desc-wm_area.shape.gii",
+            anat / f"{sub}_hemi-{hemi}_desc-white_area.shape.gii",
             {
                 "Description": (
                     "Discretized white matter surface area across regions"
                 ),
                 "Sources": [
-                    f"bids::{sub}/anat/{sub}_hemi-{hemi}_wm.surf.gii",
+                    f"bids::{rel}/anat/{sub}_hemi-{hemi}_white.surf.gii",
                 ],
             },
         )
@@ -440,7 +458,7 @@ def bidsify(
             {
                 "Description": "Discretized pial surface area across regions",
                 "Sources": [
-                    f"bids::{sub}/anat/{sub}_hemi-{hemi}_pial.surf.gii",
+                    f"bids::{rel}/anat/{sub}_hemi-{hemi}_pial.surf.gii",
                 ],
             },
         )
@@ -454,22 +472,23 @@ def bidsify(
                     "Cortical parcellation based on the Desikan-Killiany atlas"
                 ),
                 "Sources": [
-                    f"bids::{sub}/anat/{sub}_hemi-{hemi}_smoothwm.surf.gii",
+                    f"bids::{rel}/anat/{sub}_hemi-{hemi}_smoothwm.surf.gii",
                 ],
             },
             # (the indices of atlas-DesikanKilliany_dseg.tsv)
             offset={"L": 1000, "R": 2000}[hemi],
         )
         # --- Destrieux2005 --------------------------------------------
+        # (a tree may have both: they must not share a name)
         yield from make_gii(
             label / f"{hemi.lower()}h.aparc.a2005s.annot",
-            anat / f"{sub}_hemi-{hemi}_atlas-Destrieux_dseg.label.gii",
+            anat / f"{sub}_hemi-{hemi}_atlas-Destrieux2005_dseg.label.gii",
             {
                 "Description": (
                     "Cortical parcellation based on the Destrieux (2005) atlas"
                 ),
                 "Sources": [
-                    f"bids::{sub}/anat/{sub}_hemi-{hemi}_smoothwm.surf.gii",
+                    f"bids::{rel}/anat/{sub}_hemi-{hemi}_smoothwm.surf.gii",
                 ],
             },
         )
@@ -482,7 +501,7 @@ def bidsify(
                     "Cortical parcellation based on the Destrieux (2009) atlas"
                 ),
                 "Sources": [
-                    f"bids::{sub}/anat/{sub}_hemi-{hemi}_smoothwm.surf.gii",
+                    f"bids::{rel}/anat/{sub}_hemi-{hemi}_smoothwm.surf.gii",
                 ],
             },
         )
